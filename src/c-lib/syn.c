@@ -246,7 +246,7 @@ int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, c
 		error(TRUNCATED_AFTER_AI);
 
 	/*
-	 *  There may be multiple whilespace-separated, tokenised flags. If the
+	 *  There may be multiple whitespace-separated, tokenised flags. If the
 	 *  token has exclusively flag characters then process as such.
 	 *
 	 */
