@@ -79,36 +79,40 @@ namespace GS1.EncodersApp
 
             ClearRender();
 
+            string data = inputTextBox.Text.Trim();
+            if (data.Length == 0)
+                return;
+
             try
             {
-                if (inputTextBox.Text.Length > 0 && inputTextBox.Text[0] == '(')
+                if (data[0] == '(')
                 {  // Bracketed AI data
                     syntaxTextBox.Text = "Bracketed AI element string";
-                    App.gs1Encoder.AIdataStr = inputTextBox.Text;
+                    App.gs1Encoder.AIdataStr = data;
                 }
-                else if (inputTextBox.Text.Length > 0 && inputTextBox.Text[0] == ']')
+                else if (data[0] == ']')
                 {  // Barcode scan data
                     syntaxTextBox.Text = "Barcode scan data with AIM symbology identifier";
                     var regex = new Regex(Regex.Escape("{GS}"));
-                    string scandata = inputTextBox.Text;
+                    string scandata = data;
                     scandata = regex.Replace(scandata, "\u001d");
                     App.gs1Encoder.ScanData = scandata;
                 }
-                else if (inputTextBox.Text.Length > 0 && inputTextBox.Text[0] == '^')
+                else if (data[0] == '^')
                 {  // Unbracketed AI data with FNC1 in first
                     syntaxTextBox.Text = "Unbracketed AI element string";
-                    App.gs1Encoder.DataStr = inputTextBox.Text;
+                    App.gs1Encoder.DataStr = data;
                 }
-                else if (inputTextBox.Text.StartsWith("http://") || inputTextBox.Text.StartsWith("HTTP://") || inputTextBox.Text.StartsWith("https://") || inputTextBox.Text.StartsWith("HTTPS://"))
+                else if (data.StartsWith("http://") || data.StartsWith("HTTP://") || data.StartsWith("https://") || data.StartsWith("HTTPS://"))
                 {  // GS1 Digital Link URI
                     syntaxTextBox.Text = "GS1 Digital Link URI";
-                    App.gs1Encoder.DataStr = inputTextBox.Text;
+                    App.gs1Encoder.DataStr = data;
                 }
-                else if (Regex.IsMatch(inputTextBox.Text, @"^\d+$"))
+                else if (Regex.IsMatch(data, @"^\d+$"))
                 {  // Plain number
                     syntaxTextBox.Text = "Plain data";
 
-                    if (inputTextBox.Text.Length != 8 && inputTextBox.Text.Length != 12 && inputTextBox.Text.Length != 13 && inputTextBox.Text.Length != 14)
+                    if (data.Length != 8 && data.Length != 12 && data.Length != 13 && data.Length != 14)
                     {
                         errorMessageLabel.Content = "Invalid length for a GTIN-8, GTIN-12, GTIN-13 or GTIN-14";
                         return;
@@ -116,24 +120,24 @@ namespace GS1.EncodersApp
 
                     // Perform a checksum validation here, since the Syntax Engine validates only AI-based data
                     int parity = 0;
-                    int weight = inputTextBox.Text.Length % 2 == 0 ? 3 : 1;
+                    int weight = data.Length % 2 == 0 ? 3 : 1;
                     int i;
-                    for (i = 0; i < inputTextBox.Text.Length - 1; i++)
+                    for (i = 0; i < data.Length - 1; i++)
                     {
-                        parity += weight * (inputTextBox.Text[i] - '0');
+                        parity += weight * (data[i] - '0');
                         weight = 4 - weight;
                     }
                     parity = (10 - parity % 10) % 10;
 
-                    if (parity + '0' != inputTextBox.Text[i])
+                    if (parity + '0' != data[i])
                     {
                         errorMessageLabel.Content = "Incorrect numeric check digit";
-                        infoLabel.Content = "Plain data validation failed: " + inputTextBox.Text[0..^1] + "⧚" + inputTextBox.Text[i] + "⧛";
+                        infoLabel.Content = "Plain data validation failed: " + data[0..^1] + "⧚" + data[i] + "⧛";
                         return;
                     }
 
-                    syntaxTextBox.Text = "Plain GTIN-" + inputTextBox.Text.Length + " - converted to AI (01)...";
-                    App.gs1Encoder.DataStr = "^01" + inputTextBox.Text.PadLeft(14, '0');
+                    syntaxTextBox.Text = "Plain GTIN-" + data.Length + " - converted to AI (01)...";
+                    App.gs1Encoder.DataStr = "^01" + data.PadLeft(14, '0');
                 }
                 else
                 {  // Plain, non-numeric (not used in GS1 system)
