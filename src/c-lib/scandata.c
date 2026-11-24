@@ -440,6 +440,7 @@ bool gs1_processScanData(gs1_encoder* const ctx, const char* scanData) {
 	aiMode_t aiMode;
 	char *p;
 	const char *q;
+	size_t scanData_len;
 
 	assert(ctx);
 	assert(scanData);
@@ -454,7 +455,7 @@ bool gs1_processScanData(gs1_encoder* const ctx, const char* scanData) {
 	ctx->linterErr = GS1_LINTER_OK;
 	*ctx->linterErrMarkup = '\0';
 
-	if (*scanData != ']' || strlen(scanData) < 3) {
+	if (*scanData != ']' || !scanData[1] || !scanData[2]) {	// Need at least "]xx"
 		SET_ERR(MISSING_SYMBOLOGY_IDENTIFIER);
 		goto fail;
 	}
@@ -468,7 +469,11 @@ bool gs1_processScanData(gs1_encoder* const ctx, const char* scanData) {
 
 	scanData += 3;
 
-	if (!memchr(scanData, '\0', MAX_DATA)) {		// No NUL within bounds
+	// Bounded strlen; C99 memchr may not stop at the NUL of a shorter string
+	scanData_len = 0;
+	while (scanData_len < MAX_DATA && scanData[scanData_len] != '\0')
+		scanData_len++;
+	if (scanData_len == MAX_DATA) {
 		SET_ERR_V(DATA_TOO_LONG, MAX_DATA - 1);
 		goto fail;
 	}
@@ -480,7 +485,6 @@ bool gs1_processScanData(gs1_encoder* const ctx, const char* scanData) {
 
 		size_t primaryLen = (sym == gs1_encoder_sEAN13) ? 13 : 8;
 		const char *cc = NULL;
-		size_t scanData_len = strlen(scanData);
 
 		if (scanData_len < primaryLen) {
 			SET_ERR(PRIMARY_SCAN_DATA_IS_TOO_SHORT);
