@@ -93,13 +93,14 @@ CC=clang
 CXX=clang++
 SAN_LDFLAGS = -fuse-ld=lld
 
+# -fno-sanitize-recover: UBSan aborts on its first report, so that tests fail
 ifeq ($(ARCH_OS), darwin)
 # Leak detection is not supported on MacOS builds of LLVM
-SAN_CFLAGS = -fsanitize=address,undefined$(FUZZER_SAN_OPT) -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1
+SAN_CFLAGS = -fsanitize=address,undefined$(FUZZER_SAN_OPT) -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1
 SAN_ENV = DEBUGINFOD_URLS= ASAN_OPTIONS="symbolize=1" LSAN_OPTIONS="fast_unwind_on_malloc=0:malloc_context_size=50" MallocNanoZone=0 ASAN_SYMBOLIZER_PATH="$(shell which llvm-symbolizer)"
 FUZZER_LDLIBS = -L$(shell $(CC) --print-resource-dir)/../../c++ -lc++
 else
-SAN_CFLAGS = -fsanitize=address,leak,undefined$(FUZZER_SAN_OPT) -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1
+SAN_CFLAGS = -fsanitize=address,leak,undefined$(FUZZER_SAN_OPT) -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1
 SAN_ENV = DEBUGINFOD_URLS= ASAN_OPTIONS="symbolize=1 detect_leaks=1" LSAN_OPTIONS="fast_unwind_on_malloc=0:malloc_context_size=50" ASAN_SYMBOLIZER_PATH="$(shell which llvm-symbolizer)"
 endif
 
