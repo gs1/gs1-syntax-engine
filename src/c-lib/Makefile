@@ -493,6 +493,9 @@ coverage:
 	@echo
 	@echo "Coverage report: build-coverage/coverage-report/index.html"
 
+# Run an input file, or each file in a directory, through a fuzzer once, failing on any finding
+FUZZER_RUN_INPUTS = $(SAN_ENV) $(1) -runs=0 "$(2)"
+
 # Generate seeds for a specific fuzzer (internal target)
 .PHONY: fuzzer-corpus-seeds-%
 fuzzer-corpus-seeds-%: $(BUILD_DIR)/$(FUZZER_PREFIX)% | $(FUZZER_CORPUS_PREFIX)%/
@@ -518,6 +521,8 @@ fuzzer-corpus-seeds-%: $(BUILD_DIR)/$(FUZZER_PREFIX)% | $(FUZZER_CORPUS_PREFIX)%
 			} \
 		}' $(FUZZER_SEED_SOURCES) 2>/dev/null && \
 		if [ -n "$$(ls $$temp_dir/seeds-* 2>/dev/null)" ]; then \
+			echo "Running extracted strings through the $* fuzzer" && \
+			{ $(call FUZZER_RUN_INPUTS,$(BUILD_DIR)/$(FUZZER_PREFIX)$*,$$temp_dir) || { echo "Seeds retained in $$temp_dir"; exit 1; }; } && \
 			echo "Merging extracted strings into $$corpus_dir" && \
 			$(SAN_ENV) $(BUILD_DIR)/$(FUZZER_PREFIX)$* -merge=1 "$$corpus_dir" "$$temp_dir" >/dev/null 2>&1; \
 		fi && \
@@ -532,6 +537,8 @@ fuzzer-corpus-seeds-%: $(BUILD_DIR)/$(FUZZER_PREFIX)% | $(FUZZER_CORPUS_PREFIX)%
 fuzzer-corpus-seeds-syn: $(BUILD_DIR)/$(FUZZER_PREFIX)syn | $(FUZZER_CORPUS_PREFIX)syn/
 	@corpus_dir="$(FUZZER_CORPUS_PREFIX)syn" && \
 	if [ -z "$$(ls -A $$corpus_dir 2>/dev/null)" ]; then \
+		echo "Running the Syntax Dictionary through the syn fuzzer" && \
+		$(call FUZZER_RUN_INPUTS,$(BUILD_DIR)/$(FUZZER_PREFIX)syn,gs1-syntax-dictionary.txt) && \
 		echo "Seeding $$corpus_dir with the Syntax Dictionary" && \
 		cp gs1-syntax-dictionary.txt "$$corpus_dir/seed-syntax-dictionary"; \
 	else \
