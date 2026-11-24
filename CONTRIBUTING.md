@@ -589,7 +589,8 @@ make -j $(nproc) fuzzer-ais
 
 The build automatically seeds empty corpus directories by extracting quoted
 strings from test source files and merging them via LibFuzzer's `-merge=1`
-mode. This provides meaningful starting inputs derived from unit tests.
+mode. This provides meaningful starting inputs derived from unit tests. Each
+seed is first run through its target, and the build fails on any finding.
 
 Run a fuzzer (command printed after build):
 
@@ -684,12 +685,12 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 - Linux CI with gcc (`-fanalyzer`) and clang (ASAN+LSAN+UBSAN)
 - MemorySanitizer build (clang+MSAN) on Linux
 - Valgrind memcheck on Linux
-- Fuzzer build (clang+ASAN+LSAN+UBSAN+libFuzzer), which also seeds each corpus and so runs every seed through its target
+- Fuzzer build (clang+ASAN+LSAN+UBSAN+libFuzzer), which also seeds each corpus, failing if any seed triggers a finding
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected
 - Windows CI with MSVC (warnings-as-errors, x64 Release)
 - macOS CI with clang (ASAN+UBSAN; no LSAN on macOS)
-- C++17 wrapper test binary (`test-cpp`) under each of the above sanitizer/valgrind/MSVC configurations
+- C++17 wrapper test binary (`test-cpp`) under each of the above configurations, except MSAN which requires an instrumented C++ standard library
 - Static analysis (scan-build, cppcheck, IWYU)
 - Code coverage with a hard 100%-line-coverage gate (`lcov --fail-under-lines 100`); HTML report uploaded as an artifact
 - ABI compatibility check vs the latest release tag (`abi-dumper` + `abi-compliance-checker`)
