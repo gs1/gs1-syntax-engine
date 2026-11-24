@@ -438,10 +438,10 @@ test-cpp: $(CPP_TEST_BIN)
 CXX ?= g++
 CXXFLAGS_CPP_TEST = -std=c++17 -g -O2 -Wall -Wextra -pedantic -Werror -I. $(SAN_CFLAGS)
 
-$(CPP_TEST_BIN): $(CPP_TEST_SRC) gs1encoders.h gs1encoders.hpp acutest.h | libshared
+$(CPP_TEST_BIN): $(LIB_SHARED) $(CPP_TEST_SRC) gs1encoders.h gs1encoders.hpp acutest.h
 	$(CXX) $(CXXFLAGS_CPP_TEST) $(CPP_TEST_SRC) -o $@ -L$(BUILD_DIR) -l$(NAME)
 
-$(APP_CPP_BIN): $(APP_CPP_SRC) gs1encoders.h gs1encoders.hpp | libshared
+$(APP_CPP_BIN): $(LIB_SHARED) $(APP_CPP_SRC) gs1encoders.h gs1encoders.hpp
 	$(CXX) $(CXXFLAGS_CPP_TEST) $(APP_CPP_SRC) -o $@ -L$(BUILD_DIR) -l$(NAME)
 
 $(APP_CPP_STATIC): $(OBJS) $(APP_CPP_SRC) gs1encoders.h gs1encoders.hpp
