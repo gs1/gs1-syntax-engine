@@ -64,6 +64,8 @@ ifeq ($(MAKECMDGOALS),wasm)
 DO_WASM = 1
 ifeq ($(JSONLY),yes)
 DO_WASM = 0
+# Emscripten deprecates WASM=0 (emscripten-core/emscripten#27608); keep the warning but not fatal
+LDFLAGS_JSONLY = -Wno-error=deprecated
 WASM_OUT_FILES = $(WASM_JS)
 WASM_DIST_FILES = $(WASM_JS_DIST)
 endif
@@ -72,7 +74,7 @@ CFLAGS_G =
 CFLAGS_O = -O3
 CFLAGS_V =
 BUILD_DIR = build-wasm
-LDFLAGS_WASM = -s WASM=$(DO_WASM) -s MODULARIZE=1 -s EXPORT_NAME=createGS1encoderModule -s EXPORT_ES6=1 -s EXPORTED_RUNTIME_METHODS='["cwrap","getValue","setValue","UTF8ToString","stringToUTF8","lengthBytesUTF8","FS","NODEFS"]' -s EXPORTED_FUNCTIONS='["_malloc","_free"]' -s ALLOW_MEMORY_GROWTH=1 -lnodefs.js
+LDFLAGS_WASM = -s WASM=$(DO_WASM) -s MODULARIZE=1 -s EXPORT_NAME=createGS1encoderModule -s EXPORT_ES6=1 -s EXPORTED_RUNTIME_METHODS='["cwrap","getValue","setValue","UTF8ToString","stringToUTF8","lengthBytesUTF8","FS","NODEFS"]' -s EXPORTED_FUNCTIONS='["_malloc","_free"]' -s ALLOW_MEMORY_GROWTH=1 -lnodefs.js $(LDFLAGS_JSONLY)
 else
 CFLAGS_G = -g
 CFLAGS_O = -O2
