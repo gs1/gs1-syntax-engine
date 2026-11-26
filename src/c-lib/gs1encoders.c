@@ -1517,7 +1517,7 @@ void test_api_getters(void) {
 	 */
 	{
 		const gs1_encoder *ctx2;
-		gs1_encoder_init_status_t status;
+		gs1_encoder_init_status_t status = GS1_ENCODERS_INIT_SUCCESS;
 		char tinyBuf[8];
 		gs1_encoder_init_opts_t opts = {
 			.struct_size      = sizeof(gs1_encoder_init_opts_t),

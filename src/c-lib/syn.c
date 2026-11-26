@@ -161,7 +161,7 @@ static bool validAttrAIrefs(const char* val, const char* seps) {
 	}
 }
 
-int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct aiEntry** const entry, const uint16_t cap) {
+static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct aiEntry** const entry, const uint16_t cap) {
 
 	const struct aiEntry *lastEntry;
 	char *token;
@@ -439,6 +439,7 @@ fail:
 
 }
 
+// cppcheck-suppress staticFunction ; used by the syn fuzzer
 struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* const fp) {
 
 	const uint16_t cap = AI_TABLE_CAPACITY;

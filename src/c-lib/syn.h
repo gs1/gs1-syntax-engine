@@ -38,9 +38,6 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder *ctx, FILE *const f
 struct aiEntry* gs1_loadSyntaxDictionary(gs1_encoder *ctx, const char *const fname);
 void gs1_freeSyntaxDictionaryEntries(const gs1_encoder *ctx, struct aiEntry *sd);
 
-// Exposed for fuzzing
-int parseSyntaxDictionaryEntry(gs1_encoder *ctx, const char* line, const struct aiEntry *sd, struct aiEntry **entry, uint16_t cap);
-
 
 #ifdef UNIT_TESTS
 

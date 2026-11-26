@@ -58,14 +58,15 @@
 
 
 // Decorator for public API functions that we export
+// The otherwise redundant extern stops cppcheck reporting the API as needing static linkage (staticFunction)
 #ifdef __EMSCRIPTEN__
-#  define GS1_ENCODERS_API EMSCRIPTEN_KEEPALIVE
+#  define GS1_ENCODERS_API extern EMSCRIPTEN_KEEPALIVE
 #elif defined(_WIN32)
-#  define GS1_ENCODERS_API __declspec(dllexport)
+#  define GS1_ENCODERS_API extern __declspec(dllexport)
 #elif defined(__GNUC__) && __GNUC__ >= 4
-#  define GS1_ENCODERS_API __attribute__((visibility ("default")))
+#  define GS1_ENCODERS_API extern __attribute__((visibility ("default")))
 #else
-#  define GS1_ENCODERS_API
+#  define GS1_ENCODERS_API extern
 #endif
 
 

@@ -111,7 +111,7 @@ static inline __ATTR_PURE uint8_t aiLengthByPrefix(const gs1_encoder* const ctx,
 
 bool gs1_setAItable(gs1_encoder* const ctx, struct aiEntry *aiTable) {
 
-	struct aiEntry *e;
+	const struct aiEntry *e;
 
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
 redo:

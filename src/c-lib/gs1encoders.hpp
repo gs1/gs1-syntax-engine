@@ -405,6 +405,7 @@ public:
 	/// MAJOR.MINOR.PATCH form.
 	///
 	/// @return the version of the library.
+	// cppcheck-suppress functionStatic ; instance member, as in the other bindings
 	std::string version() const {
 		const char *v = gs1_encoder_getVersion();
 		return v ? v : std::string();
@@ -421,6 +422,7 @@ public:
 	/// @return the maximum number of bytes that may be supplied for encoding.
 	/// @see set_data_str()
 	/// @see set_ai_data_str()
+	// cppcheck-suppress functionStatic ; instance member, as in the other bindings
 	int max_data_str_length() const {
 		return gs1_encoder_getMaxDataStrLength();
 	}
