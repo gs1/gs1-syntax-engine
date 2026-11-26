@@ -61,11 +61,7 @@ WASM_OUT_FILES = $(WASM_JS) $(WASM_WASM)
 WASM_DIST_FILES = $(WASM_JS_DIST) $(WASM_WASM_DIST)
 
 ifeq ($(MAKECMDGOALS),wasm)
-DO_WASM = 1
 ifeq ($(JSONLY),yes)
-DO_WASM = 0
-# Emscripten deprecates WASM=0 (emscripten-core/emscripten#27608); keep the warning but not fatal
-LDFLAGS_JSONLY = -Wno-error=deprecated
 WASM_OUT_FILES = $(WASM_JS)
 WASM_DIST_FILES = $(WASM_JS_DIST)
 endif
@@ -74,7 +70,7 @@ CFLAGS_G =
 CFLAGS_O = -O3
 CFLAGS_V =
 BUILD_DIR = build-wasm
-LDFLAGS_WASM = -s WASM=$(DO_WASM) -s MODULARIZE=1 -s EXPORT_NAME=createGS1encoderModule -s EXPORT_ES6=1 -s EXPORTED_RUNTIME_METHODS='["cwrap","getValue","setValue","UTF8ToString","stringToUTF8","lengthBytesUTF8","FS","NODEFS"]' -s EXPORTED_FUNCTIONS='["_malloc","_free"]' -s ALLOW_MEMORY_GROWTH=1 -lnodefs.js $(LDFLAGS_JSONLY)
+LDFLAGS_WASM = -s MODULARIZE=1 -s EXPORT_NAME=createGS1encoderModule -s EXPORT_ES6=1 -s EXPORTED_RUNTIME_METHODS='["cwrap","getValue","setValue","UTF8ToString","stringToUTF8","lengthBytesUTF8","FS","NODEFS"]' -s EXPORTED_FUNCTIONS='["_malloc","_free"]' -s ALLOW_MEMORY_GROWTH=1 -lnodefs.js
 else
 CFLAGS_G = -g
 CFLAGS_O = -O2
@@ -353,8 +349,26 @@ $(LINTER_TEST_BIN): $(SYNTAX_OBJS) $(LINTER_TEST_OBJ)
 #
 #  WASM JS
 #
+ifeq ($(JSONLY),yes)
+# Link for wasm, then translate the wasm to JavaScript with binaryen's wasm2js, since emcc's WASM=0 is deprecated (emscripten-core/emscripten#27608)
+WASM2JS_DIR = $(BUILD_DIR)/wasm2js
+WASM2JS_GLUE = $(WASM2JS_DIR)/gs1encoder-wasm.mjs
+BINARYEN_BIN = $(shell em-config BINARYEN_ROOT)/bin
+# Full path, since emsdk's PATH can contain a node directory that make would try to execute
+NODE = $(shell command -v node)
+
+$(WASM2JS_GLUE): $(OBJS) wasm2js-pre.js
+	@mkdir -p $(WASM2JS_DIR)
+	$(CC) $(CFLAGS) $(LDFLAGS_WASM) --pre-js wasm2js-pre.js $(LDLIBS) $(OBJS) -o $@
+
+$(WASM_JS): $(WASM2JS_GLUE) wasm2js-assemble.mjs
+	$(BINARYEN_BIN)/wasm2js --emscripten -O --all-features $(WASM2JS_GLUE:.mjs=.wasm) -o $(WASM2JS_DIR)/wasm2js.js
+	$(BINARYEN_BIN)/wasm-dis $(WASM2JS_GLUE:.mjs=.wasm) -o $(WASM2JS_DIR)/gs1encoder-wasm.wat
+	$(NODE) wasm2js-assemble.mjs $(WASM2JS_DIR)/gs1encoder-wasm.wat $(WASM2JS_DIR)/wasm2js.js $(WASM2JS_GLUE) $(shell em-config EMSCRIPTEN_ROOT)/tools/js_optimizer.py $@
+else
 $(WASM_JS): $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS_WASM) $(LDLIBS) $^ -o $@
+endif
 
 
 #
