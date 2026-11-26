@@ -286,7 +286,7 @@ export class GS1encoder {
             mountPoint = '/gs1-host-' + this._nodefsMounts.size;
             try { FS.mkdir(mountPoint); }
             catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
-            FS.mount(FS.filesystems.NODEFS, { root: hostDir }, mountPoint);
+            FS.mount(this.module.NODEFS, { root: hostDir }, mountPoint);
             this._nodefsMounts.set(hostDir, mountPoint);
         }
         return mountPoint + '/' + file;
