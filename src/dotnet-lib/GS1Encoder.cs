@@ -119,7 +119,7 @@ namespace GS1.Encoders
             /// <summary>Serialisation qualifier AIs must be present with Digital Signature (locked: always enabled)</summary>
             DigSigSerialKey = 3,
 
-            /// <summary>Unknown AIs not permitted as GS1 DL URI data attributes</summary>
+            /// <summary>Unknown AIs not permitted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes</summary>
             UnknownAInotDLattr = 4,
 
             /// <summary>Value is the number of validations</summary>

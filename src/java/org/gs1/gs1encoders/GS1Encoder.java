@@ -217,7 +217,7 @@ public class GS1Encoder implements AutoCloseable {
             DigSigSerialKey(3),
 
             /**
-             * Unknown AIs not permitted as GS1 DL URI data attributes
+             * Unknown AIs not permitted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes
              */
             UnknownAInotDLattr(4),
 

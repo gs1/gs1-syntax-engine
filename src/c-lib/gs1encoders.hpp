@@ -183,7 +183,7 @@ enum class Validation : int {
 	RequisiteAIs       = gs1_encoder_vREQUISITE_AIS,	///< Mandatory associations between AIs.
 	RepeatedAIs        = gs1_encoder_vREPEATED_AIS,		///< Repeated AIs having same value (locked: always enabled).
 	DigSigSerialKey    = gs1_encoder_vDIGSIG_SERIAL_KEY,	///< Serialisation qualifier AIs must be present with Digital Signature (locked: always enabled).
-	UnknownAInotDLattr = gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR,	///< Unknown AIs not permitted as GS1 DL URI data attributes.
+	UnknownAInotDLattr = gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR,	///< Unknown AIs not permitted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes.
 	NumValidations     = gs1_encoder_vNUMVALIDATIONS,	///< Number of defined validation procedures; not itself a valid procedure.
 };
 

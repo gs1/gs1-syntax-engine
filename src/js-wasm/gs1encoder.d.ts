@@ -510,7 +510,7 @@ export type ValidationEnum = {
      */
     DigSigSerialKey: Validation;
     /**
-     * Unknown AIs not permitted as GS1 DL URI data attributes
+     * Unknown AIs not permitted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes
      */
     UnknownAInotDLattr: Validation;
     /**
@@ -593,7 +593,7 @@ declare const symbology: SymbologyEnum;
  * @property {Validation} RequisiteAIs Mandatory associations between AIs
  * @property {Validation} RepeatedAIs Repeated AIs having same value (locked: always enabled)
  * @property {Validation} DigSigSerialKey Serialisation qualifier AIs must be present with Digital Signature (locked: always enabled)
- * @property {Validation} UnknownAInotDLattr Unknown AIs not permitted as GS1 DL URI data attributes
+ * @property {Validation} UnknownAInotDLattr Unknown AIs not permitted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes
  * @property {Validation} NUMVALIDATIONS Value is the number of validations
  * @readonly
  */

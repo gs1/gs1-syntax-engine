@@ -146,7 +146,7 @@ enum gs1_encoder_validations {
 	gs1_encoder_vREQUISITE_AIS,		///< **Default: Enabled**. Validates that the input satisfies the mandatory associations for each AI.
 	gs1_encoder_vREPEATED_AIS,
 	gs1_encoder_vDIGSIG_SERIAL_KEY,
-	gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR,	///< **Default: Enabled**. Unknown AIs will not be accepted as GS1 DL URI data attributes.
+	gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR,	///< **Default: Enabled**. Unknown AIs will not be accepted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes.
 	gs1_encoder_vNUMVALIDATIONS,
 };
 

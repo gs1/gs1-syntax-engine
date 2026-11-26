@@ -105,7 +105,7 @@ public class GS1Encoder {
         /// Serialisation qualifier AIs must be present with Digital Signature (locked: always enabled)
         case DigSigSerialKey = 3
 
-        /// Unknown AIs not permitted as GS1 DL URI data attributes
+        /// Unknown AIs not permitted as GS1 DL URI data attributes. When disabled, URIs may be accepted or generated that do not conform to the GS1 DL URI syntax, which admits only assigned AIs as data attributes
         case UnknownAInotDLattr = 4
 
         /// Value is the number of validations
