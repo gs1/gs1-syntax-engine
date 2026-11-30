@@ -204,7 +204,7 @@ static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualif
 	 *  Grow dlKeyQualifiers if necessary
 	 *
 	 */
-	for (i = 0, req = 1; i < num; i++, req *= 2);
+	req = (size_t)1 << num;
 	if (*pos + req >= *cap) {
 
 		char **reallocDLkeyQualifiers = GS1_ENCODERS_REALLOC(*dlKeyQualifiers, (*pos + req) * sizeof(char *));
