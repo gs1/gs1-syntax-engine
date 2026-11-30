@@ -169,7 +169,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 	char *p;
 	size_t len, vlen;
 	char rangeEnd;
-	int numparts, part, linter;
+	int numparts, part;
 	char buf[MAX_AI_ATTR_LEN + 2] = { 0 };
 	char linebuf[MAX_SD_ENTRY_LEN + 1] = { 0 };
 
@@ -399,19 +399,9 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 		if ((uint16_t)(*entry - sd) >= cap - 1)
 			error(SYNTAX_DICTIONARY_CAPACITY_TOO_SMALL);
 
-		memcpy((*entry)->ai, lastEntry->ai, lastEntry->ailen + 1);	// Includes NULL
+		**entry = *lastEntry;
 		(*entry)->ai[len-1]++;
-		(*entry)->ailen = lastEntry->ailen;
-		(*entry)->fnc1 = lastEntry->fnc1;
-		(*entry)->dlDataAttr = lastEntry->dlDataAttr;
-		for (part = 0; part < MAX_PARTS; part++) {
-			(*entry)->parts[part].cset = lastEntry->parts[part].cset;
-			(*entry)->parts[part].opt  = lastEntry->parts[part].opt;
-			(*entry)->parts[part].min  = lastEntry->parts[part].min;
-			(*entry)->parts[part].max  = lastEntry->parts[part].max;
-			for (linter = 0; linter < MAX_LINTERS; linter++)
-				(*entry)->parts[part].linters[linter] = lastEntry->parts[part].linters[linter];
-		}
+		(*entry)->title = NULL;			// Not owned until duplicated
 		(*entry)->attrs = gs1_strdup_alloc(lastEntry->attrs);
 		if (!(*entry)->attrs)
 			error(FAILED_TO_ALLOCATE_MEMORY_FOR_ATTRS);
