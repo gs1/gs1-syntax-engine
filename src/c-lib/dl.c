@@ -578,7 +578,6 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 	// Legacy handling of AI (01) to pad up to a GTIN-14, when feature enabled
 	if (ctx->permitZeroSuppressedGTINinDLuris && strcmp(entry->ai, "01") == 0 &&
 	    (vallen == 13 || vallen == 12 || vallen == 8)) {
-		size_t j;
 		char *v = dataStr + *dataStr_len;
 		// LCOV_EXCL_START: unreachable while MAX_AIS caps dataStr_len far below MAX_DATA; defence in depth for the unguarded 14-byte write below
 		if (*dataStr_len + 14 > MAX_DATA) {
@@ -586,8 +585,8 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 			goto fail;
 		}
 		// LCOV_EXCL_STOP
-		for (j = 0; j <= 13; j++)
-			v[13-j] = vallen >= (ptrdiff_t)(j+1) ? v[(size_t)vallen-j-1] : '0';
+		memmove(v + 14 - vallen, v, (size_t)vallen);	// Right-align, then zero-fill
+		memset(v, '0', (size_t)(14 - vallen));
 		v[14] = '\0';
 		vallen = 14;
 	}
