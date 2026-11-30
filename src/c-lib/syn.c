@@ -77,7 +77,6 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 		case 'N': part->cset = cset_N;    break;
 		case 'Y': part->cset = cset_Y;    break;
 		case 'Z': part->cset = cset_Z;    break;
-		case '_': part->cset = cset_none; break;	// Filler
 		default:  error_v(UNKNOWN_CHARACTER_SET, *p);
 	}
 
@@ -86,8 +85,7 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 
 	p++; len--;
 
-	if ((*p >= '1' && *p <= '9') ||
-	    (part->cset == cset_none && *p == '0')) {		// e.g. X12 or [X12] or "_0"
+	if (*p >= '1' && *p <= '9') {		// e.g. X12 or [X12]
 
 		if (len > 2) {
 			error_v(AI_LENGTH_TOO_LONG, token);
@@ -286,9 +284,10 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 
 	// Sanity checks over the components to avoid specifications that are ambiguous
 	for (part = 0; part < MAX_PARTS; part++) {
+		static const struct aiComponent filler = { .cset = cset_none, .opt = MAN };
 		struct aiComponent* const c = &(*entry)->parts[part];
-		if (part >= numparts) {		// Fillers for parts
-			processComponent(ctx, "_0", c);
+		if (part >= numparts) {
+			*c = filler;
 			continue;
 		}
 		if (part < numparts-1 && c->min != c->max)
@@ -701,6 +700,12 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(UNKNOWN_CHARACTER_SET), "90  Q5", {						/* Unknown character set */
+		AI_ENTRY_TERMINATOR
+	} },
+	{ E(UNKNOWN_CHARACTER_SET), "90  X5 [_5]", {					/* Filler is not a character set */
+		AI_ENTRY_TERMINATOR
+	} },
+	{ E(UNKNOWN_CHARACTER_SET), "90  [_0]", {					/* Filler is not a character set */
 		AI_ENTRY_TERMINATOR
 	} },
 
