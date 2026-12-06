@@ -681,9 +681,12 @@ docs-clib:
 	cp ../../maintenance/docker/c-docs/build/*.svg ../../docs/
 	cp ../../maintenance/docker/c-docs/build/*.png ../../docs/
 
+# Emscripten release for the demo build, matching EMSDK_VERSION in the CI workflow
+EMSDK_VERSION = 7.0.1
+
 .PHONY: docs-demo
 docs-demo:
-	(cd ../.. && docker run --rm -v $$(pwd):/src -u $$(id -u):$$(id -g) emscripten/emsdk  make -C src/c-lib wasm JSONLY=yes)
+	(cd ../.. && docker run --rm -v $$(pwd):/src -u $$(id -u):$$(id -g) emscripten/emsdk:$(EMSDK_VERSION) make -C src/c-lib wasm JSONLY=yes)
 	mkdir -p ../../docs/demo
 	cp ../js-wasm/example.html ../../docs/demo
 	cp ../js-wasm/example.mjs ../../docs/demo

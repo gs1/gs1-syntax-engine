@@ -705,7 +705,9 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 - ABI compatibility check vs the latest release tag (`abi-dumper` + `abi-compliance-checker`)
 - Java wrapper tests on Linux, macOS, Windows
 - Swift package tests on macOS
-- WebAssembly + asm.js builds and Node.js tests
+- WebAssembly + asm.js builds and Node.js tests, using the Emscripten release pinned by `EMSDK_VERSION`;
+  the separate "Latest Emscripten" workflow runs the same builds and tests weekly with the latest release,
+  indicating when the pin can be raised
 - iOS and Android app builds
 
 Jobs that run the test suite exercise it twice — once with `GS1_TEST_SYNDICT`

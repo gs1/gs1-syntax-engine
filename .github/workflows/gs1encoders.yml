@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # Emscripten release used for the WASM builds, matching EMSDK_VERSION in
+  # src/c-lib/Makefile. Pinned so that a release whose bundled binaryen does
+  # not match its emcc cannot break the build; the emsdk-latest workflow
+  # reports when a newer release builds cleanly.
+  EMSDK_VERSION: 7.0.1
+
 jobs:
 
   #
@@ -743,6 +750,8 @@ jobs:
     steps:
 
       - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
 
       - uses: actions/checkout@v6
         with:
@@ -799,6 +808,8 @@ jobs:
     steps:
 
       - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
 
       - uses: actions/checkout@v6
         with:
@@ -1105,6 +1116,8 @@ jobs:
     steps:
 
       - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
 
       - uses: actions/checkout@v6
         with:
@@ -1141,6 +1154,8 @@ jobs:
     steps:
 
       - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
 
       - uses: actions/checkout@v6
         with:

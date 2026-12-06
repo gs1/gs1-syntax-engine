@@ -1,0 +1,57 @@
+---
+name: Latest Emscripten
+
+#
+#  The WASM builds in the main CI workflow use a pinned Emscripten release
+#  (EMSDK_VERSION). This workflow builds and tests both WASM flavours with
+#  the latest release instead, so that it is apparent when the pin can be
+#  raised, without a broken release ever failing the main workflow.
+#
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'  # Weekly, Mondays at 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  wasm-latest:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        jsonly: ['no', 'yes']
+
+    steps:
+
+      - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: latest
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: WASM build
+        env:
+          JSONLY: ${{ matrix.jsonly }}
+        run: |
+          emcc --version | head -1
+          make -C src/c-lib -j "$(nproc)" wasm JSONLY="$JSONLY"
+          ls -l src/c-lib/build-wasm
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 18
+
+      - name: Node.js tests
+        working-directory: src/js-wasm
+        run: |
+          npm install
+          node --experimental-vm-modules \
+            node_modules/jest-cli/bin/jest.js
