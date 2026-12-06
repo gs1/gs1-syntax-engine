@@ -1,5 +1,6 @@
 X.X.X
 
+* Core: AI (4309) values with an out-of-range latitude or longitude of 4294967296 or more are no longer accepted where `unsigned long` is 32 bits, including MSVC and WASM builds, following a fix to the Syntax Dictionary linters.
 * Core: `gs1_encoder_getScanData()` now reports an error that can be read using `gs1_encoder_getErrMsg()` on every failure path.
 * Core: `gs1_encoder_getVersion()` now returns the Semantic Version of the library rather than the build date. The version is also available at compile time via the `GS1_ENCODERS_VERSION`, `GS1_ENCODERS_VERSION_MAJOR`, `GS1_ENCODERS_VERSION_MINOR` and `GS1_ENCODERS_VERSION_PATCH` macros, permitting conditional use of API that was introduced by a particular release.
 * Wrappers: Getting the scan data now throws a scan data exception on failure, consistent with the existing behaviour when getting a GS1 Digital Link URI. Previously the scan data getters returned null or an empty string, indistinguishable from benign absence.
