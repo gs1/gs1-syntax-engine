@@ -271,7 +271,8 @@ GS1_ENCODERS_API char* gs1_encoder_getVersion(void);
  * fragmentation on systems with a poor memory allocator or a restricted
  * working set size.
  *
- * This function returns the minimum size required for such a buffer.
+ * This function returns the minimum size required for such a buffer, which
+ * must also be aligned suitably for any object, as storage from malloc() is.
  *
  * When such a buffer is provided and the embedded AI table is used, the
  * library makes no heap allocations at all, neither during initialisation nor
@@ -295,7 +296,7 @@ GS1_ENCODERS_API char* gs1_encoder_getVersion(void);
  * time:
  *
  * \code{.c}
- * static uint8_t prealloc[65536];  // Ensure that this is big enough
+ * static max_align_t prealloc[65536 / sizeof(max_align_t)];  // Big enough, and aligned
  * ...
  * void myFunc(void) {
  * 	gs1_encoder *ctx;
@@ -345,8 +346,9 @@ GS1_ENCODERS_API int gs1_encoder_getMaxDataStrLength(void);
  *
  * If a pointer to a storage buffer is provided then this will be used instead,
  * however this buffer must be sufficient for the needs of the instance as
- * returned by gs1_encoder_instanceSize() and this buffer should not be reused
- * or freed until gs1_encoder_free() is called.
+ * returned by gs1_encoder_instanceSize(), aligned suitably for any object as
+ * storage from malloc() is, and this buffer should not be reused or freed
+ * until gs1_encoder_free() is called.
  *
  * @see gs1_encoder_init_ex()
  * @see gs1_encoder_instanceSize()
@@ -409,9 +411,10 @@ GS1_ENCODERS_API GS1_ENCODERS_DEPRECATED gs1_encoder* gs1_encoder_init(void *mem
  * @note If opts is provided, `opts->struct_size` must be initialised to
  * `sizeof(gs1_encoder_init_opts_t)`
  *
- * @note If mem is provided and the embedded AI table is used then the library
- * makes no heap allocations, neither during initialisation nor afterwards.
- * See gs1_encoder_instanceSize().
+ * @note If mem is provided then it must be aligned suitably for any object, as
+ * storage from malloc() is. If the embedded AI table is also used then the
+ * library makes no heap allocations, neither during initialisation nor
+ * afterwards. See gs1_encoder_instanceSize().
  *
  * @see gs1_encoder_init()
  * @see gs1_encoder_instanceSize()

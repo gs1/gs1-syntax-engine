@@ -20,6 +20,7 @@
 
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>					// IWYU pragma: keep
 #include <string.h>
@@ -110,6 +111,9 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 		if (unlikely(ctx == NULL))
 			RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_NO_MEM, "Failed to allocate memory for encoder context");
 	} else {  // Use the provided storage
+		// cppcheck-suppress unusedStructMember ; c exists only to offset x by the alignment
+		struct gs1_alignof_ctx { char c; gs1_encoder x; };	// Offset of x is the context's alignment, without C11's _Alignof
+		assert((uintptr_t)mem % offsetof(struct gs1_alignof_ctx, x) == 0);	// Misaligned storage faults on some cores
 		ctx = mem;
 	}
 
@@ -938,7 +942,7 @@ int test_gcp_lookup_result = 0;
 int test_gcp_lookup_countdown = 0;
 
 // Used to test compile-time buffer allocation for the gs1encoder instance
-static uint8_t static_buf[sizeof(gs1_encoder)];
+static gs1_encoder static_buf;		// Caller-provided storage must be aligned as for the context
 
 // Sizable buffer on the heap so that we don't exhaust the stack
 char bigbuffer[MAX_DATA+5];
