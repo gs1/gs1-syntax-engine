@@ -32,7 +32,6 @@
 #include <assert.h>
 #include <string.h>
 #include <stdint.h>
-#include <ctype.h>
 
 #include "gs1syntaxdictionary.h"
 #include "gs1syntaxdictionary-utils.h"
@@ -123,7 +122,8 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_mediatype(const char* const da
 /// \cond
 #define GS1_LINTER_MEDIA_TYPE_LOOKUP(cc, cc_len, valid) do {			\
 	valid = 0;								\
-	if (cc_len == 2 && isdigit((int)cc[0]) && isdigit((int)cc[1])) {	\
+	if (cc_len == 2 &&							\
+	    cc[0] >= '0' && cc[0] <= '9' && cc[1] >= '0' && cc[1] <= '9') {	\
 		int v = (cc[0] - '0') * 10 + (cc[1] - '0');			\
 		GS1_LINTER_BITFIELD_LOOKUP(v, mediatypes, valid);		\
 	}									\
@@ -171,6 +171,7 @@ void test_lint_mediatype(void)
 	UNIT_TEST_FAIL(gs1_lint_mediatype, "_01", GS1_LINTER_INVALID_MEDIA_TYPE, "*_01*");
 	UNIT_TEST_FAIL(gs1_lint_mediatype, "01_", GS1_LINTER_INVALID_MEDIA_TYPE, "*01_*");
 	UNIT_TEST_FAIL(gs1_lint_mediatype, "AA", GS1_LINTER_INVALID_MEDIA_TYPE, "*AA*");
+	UNIT_TEST_FAIL(gs1_lint_mediatype, "\xE9\xE9", GS1_LINTER_INVALID_MEDIA_TYPE, "*\xE9\xE9*");	// Not ASCII
 
 	UNIT_TEST_FAIL(gs1_lint_mediatype, "00", GS1_LINTER_INVALID_MEDIA_TYPE, "*00*");
 	UNIT_TEST_PASS(gs1_lint_mediatype, "01");

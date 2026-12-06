@@ -28,11 +28,18 @@
 
 
 #include <assert.h>
-#include <ctype.h>
 #include <stdio.h>
 
 #include "gs1syntaxdictionary.h"
 #include "gs1syntaxdictionary-utils.h"
+
+
+/// \cond
+#define GS1_LINTER_IS_HEX_DIGIT(c) (					\
+	((c) >= '0' && (c) <= '9') ||					\
+	((c) >= 'A' && (c) <= 'F') ||					\
+	((c) >= 'a' && (c) <= 'f'))
+/// \endcond
 
 
 /**
@@ -73,7 +80,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_pcenc(const char* const data, 
 				);
 			}
 
-			if (GS1_LINTER_UNLIKELY(!isxdigit((int)data[pos + 1]) || !isxdigit((int)data[pos + 2])))
+			if (GS1_LINTER_UNLIKELY(!GS1_LINTER_IS_HEX_DIGIT(data[pos + 1]) || !GS1_LINTER_IS_HEX_DIGIT(data[pos + 2])))
 				GS1_LINTER_RETURN_ERROR(
 					GS1_LINTER_INVALID_PERCENT_SEQUENCE,
 					pos,
@@ -109,6 +116,7 @@ void test_lint_pcenc(void)
 	UNIT_TEST_FAIL(gs1_lint_pcenc, "%fg", GS1_LINTER_INVALID_PERCENT_SEQUENCE, "*%fg*");
 	UNIT_TEST_FAIL(gs1_lint_pcenc, "%gf", GS1_LINTER_INVALID_PERCENT_SEQUENCE, "*%gf*");
 	UNIT_TEST_FAIL(gs1_lint_pcenc, "%g",  GS1_LINTER_INVALID_PERCENT_SEQUENCE, "*%g*");
+	UNIT_TEST_FAIL(gs1_lint_pcenc, "%\xE9\xE9", GS1_LINTER_INVALID_PERCENT_SEQUENCE, "*%\xE9\xE9*");	// Not ASCII
 
 	UNIT_TEST_PASS(gs1_lint_pcenc, "%20");
 	UNIT_TEST_PASS(gs1_lint_pcenc, "ABC%20");

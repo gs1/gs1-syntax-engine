@@ -29,7 +29,6 @@
 #include <assert.h>
 #include <string.h>
 #include <stdint.h>
-#include <ctype.h>
 
 #include "gs1syntaxdictionary.h"
 #include "gs1syntaxdictionary-utils.h"
@@ -133,7 +132,9 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_iso4217(const char* const data
 /// \cond
 #define GS1_LINTER_ISO4217_LOOKUP(cc, cc_len, valid) do {					\
 	valid = 0;										\
-	if (cc_len == 3 && isdigit((int)cc[0]) && isdigit((int)cc[1]) && isdigit((int)cc[2])) {	\
+	if (cc_len == 3 &&							\
+	    cc[0] >= '0' && cc[0] <= '9' && cc[1] >= '0' && cc[1] <= '9' &&	\
+	    cc[2] >= '0' && cc[2] <= '9') {					\
 		int v = (cc[0] - '0') * 100 + (cc[1] - '0') * 10 + cc[2] - '0';			\
 		GS1_LINTER_BITFIELD_LOOKUP(v, iso4217, valid);					\
 	}											\
@@ -182,6 +183,7 @@ void test_lint_iso4217(void)
 	UNIT_TEST_FAIL(gs1_lint_iso4217, "_999", GS1_LINTER_NOT_ISO4217, "*_999*");
 	UNIT_TEST_FAIL(gs1_lint_iso4217, "999_", GS1_LINTER_NOT_ISO4217, "*999_*");
 	UNIT_TEST_FAIL(gs1_lint_iso4217, "AAA", GS1_LINTER_NOT_ISO4217, "*AAA*");
+	UNIT_TEST_FAIL(gs1_lint_iso4217, "\xE9\xE9\xE9", GS1_LINTER_NOT_ISO4217, "*\xE9\xE9\xE9*");	// Not ASCII
 
 	UNIT_TEST_FAIL(gs1_lint_iso4217, "000", GS1_LINTER_NOT_ISO4217, "*000*");
 	UNIT_TEST_FAIL(gs1_lint_iso4217, "001", GS1_LINTER_NOT_ISO4217, "*001*");
