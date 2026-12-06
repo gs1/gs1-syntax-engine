@@ -132,7 +132,12 @@ custom heap management example.
   an `assert()` tying the runtime length to the bound
 - Don't use `alloca` or variable-length arrays: they defeat the static stack
   analysis that embedded integrators rely on, `alloca` has no failure mode, and
-  neither is available on MSVC
+  neither is available on MSVC. The Makefile enforces this with `-Wvla -Walloca`
+- Keep each function's stack frame within 2048 bytes, which the Makefile
+  enforces with `-Wframe-larger-than` for builds without the unit tests or
+  instrumentation. This is a ratchet against growth, so move large working
+  storage into the context rather than raising the limit
+- Don't recurse, so that the worst-case stack depth remains bounded
 
 ### Performance Patterns
 
