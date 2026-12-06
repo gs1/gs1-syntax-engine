@@ -40,8 +40,8 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 	};
 
 	char in[MAX_DATA+50];
-	char outDL1[MAX_DATA+1];
-	char outDL2[MAX_DATA+1];
+	char outDL1[SIZEOF_FIELD(struct gs1_encoder, outStr)];	// Percent-encoding can grow a DL URI beyond MAX_DATA
+	char outDL2[SIZEOF_FIELD(struct gs1_encoder, outStr)];
 	char copybuf[256];
 	const char *out;
 	const char *stem;
@@ -118,7 +118,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 	 */
 	if ((out = gs1_encoder_getDLuri(ctx, stem)) == NULL)
 		return 0;
-	if (!((cfg >> 7) & 1)) {
+	if (!((cfg >> 7) & 1) && strlen(out) <= MAX_DATA) {	// A longer URI is rightly rejected as input
 		memcpy(outDL1, out, strlen(out) + 1);
 
 		if (!gs1_encoder_setDataStr(ctx, outDL1)) {
