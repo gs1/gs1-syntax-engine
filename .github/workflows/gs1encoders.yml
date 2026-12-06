@@ -467,15 +467,15 @@ jobs:
       - name: Compile-time configuration macros
         run: |
 
-          echo '::group::C tests with the Syntax Dictionary loader excluded'
+          echo '::group::C tests with the Syntax Dictionary loader excluded (clang+ASAN+LSAN+UBSAN)'
           make -C src/c-lib -j "$(nproc)" test \
-            EXTRA_CFLAGS=-DEXCLUDE_SYNTAX_DICTIONARY_LOADER
+            CC=clang SANITIZE=yes EXTRA_CFLAGS=-DEXCLUDE_SYNTAX_DICTIONARY_LOADER
           echo '::endgroup::'
 
-          echo '::group::C tests with the embedded AI table excluded'
+          echo '::group::C tests with the embedded AI table excluded (clang+ASAN+LSAN+UBSAN)'
           GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
             make -C src/c-lib -j "$(nproc)" test \
-              EXTRA_CFLAGS=-DEXCLUDE_EMBEDDED_AI_TABLE
+              CC=clang SANITIZE=yes EXTRA_CFLAGS=-DEXCLUDE_EMBEDDED_AI_TABLE
           echo '::endgroup::'
 
           echo '::group::Excluding both AI table sources is rejected'

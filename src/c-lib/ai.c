@@ -178,7 +178,17 @@ fail:
 	}
 #endif
 
-	return false;	// LCOV_EXCL_LINE: only reachable under EXCLUDE_EMBEDDED_AI_TABLE, since the embedded table cannot fail
+	// LCOV_EXCL_START: only reachable under EXCLUDE_EMBEDDED_AI_TABLE, since the embedded table cannot fail
+	if (ctx->aiTableOwned) {		// Ownership was taken above, so release it
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+		gs1_freeSyntaxDictionaryEntries(ctx, ctx->aiTableOwned);
+#endif
+		GS1_ENCODERS_FREE(ctx->aiTableOwned);
+		ctx->aiTableOwned = NULL;
+	}
+	ctx->aiTable = NULL;
+	return false;
+	// LCOV_EXCL_STOP
 
 }
 
