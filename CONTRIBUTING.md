@@ -690,10 +690,11 @@ make -C src/c-lib docs           # All documentation
 
 GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 
-- Linux CI with gcc (`-fanalyzer`) and clang (ASAN+LSAN+UBSAN)
+- Linux CI with gcc (`-fanalyzer`) and clang (ASAN+LSAN+UBSAN, including the integer sanitizer)
 - MemorySanitizer build (clang+MSAN) on Linux
 - Valgrind memcheck on Linux
 - Fuzzing (clang+ASAN+LSAN+UBSAN+libFuzzer): builds the fuzzers, seeds each corpus and runs each fuzzer briefly, failing on any finding
+- 32-bit Linux CI with gcc and clang (sanitizers), including a brief run of each fuzzer
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected
 - Windows CI with MSVC (warnings-as-errors, x64 Release)

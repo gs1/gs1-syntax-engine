@@ -231,6 +231,56 @@ jobs:
           make -C src/c-lib -j "$(nproc)" fuzz
           echo '::endgroup::'
 
+  #
+  #  32-bit build, where long and size_t are 32 bits wide, so that
+  #  arithmetic that only overflows on such platforms is exercised under
+  #  the sanitizers and by the fuzzers
+  #
+  ci-32bit:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 32-bit CI
+        run: |
+
+          # 32-bit libc and the 32-bit sanitizer and fuzzer runtimes, and
+          # for llvm-symbolizer and lld
+          sudo apt-get update
+          sudo apt-get -y --no-install-recommends install \
+            gcc-multilib g++-multilib libclang-rt-dev llvm lld
+
+          echo '::group::C tests with external Syntax Dictionary (gcc, 32-bit)'
+          GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
+            make -C src/c-lib -j "$(nproc)" test \
+              CC=gcc EXTRA_CFLAGS=-m32 SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C tests with embedded AI table (gcc, 32-bit)'
+          make -C src/c-lib -j "$(nproc)" test \
+            CC=gcc EXTRA_CFLAGS=-m32 SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C tests with external Syntax Dictionary (clang+ASAN+LSAN+UBSAN, 32-bit)'
+          GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
+            make -C src/c-lib -j "$(nproc)" test \
+              SANITIZE=yes EXTRA_CFLAGS=-m32 SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C tests with embedded AI table (clang+ASAN+LSAN+UBSAN, 32-bit)'
+          make -C src/c-lib -j "$(nproc)" test \
+            SANITIZE=yes EXTRA_CFLAGS=-m32 SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::Fuzzers (clang+ASAN+LSAN+UBSAN+libFuzzer, 32-bit)'
+          make -C src/c-lib -j "$(nproc)" fuzz EXTRA_CFLAGS=-m32
+          echo '::endgroup::'
+
   ci-build-options:
 
     runs-on: ubuntu-latest
@@ -1136,6 +1186,7 @@ jobs:
       - ci-valgrind
       - ci-msan
       - ci-msvc
+      - ci-32bit
       - ci-macos
       - ci-swift
       - ci-scan-build
