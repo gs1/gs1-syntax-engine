@@ -288,6 +288,60 @@ jobs:
           make -C src/c-lib -j "$(nproc)" fuzz EXTRA_CFLAGS=-m32
           echo '::endgroup::'
 
+  #
+  #  Native Linux arm64, where plain char is unsigned, unlike every other
+  #  C test platform. There is no rolling "latest" label for arm64 runners
+  #
+  ci-arm64:
+
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: arm64 CI
+        run: |
+
+          # The arm64 runner image lacks clang; also for llvm-symbolizer and
+          # the sanitizer and fuzzer runtimes
+          sudo apt-get update
+          sudo apt-get -y --no-install-recommends install \
+            clang llvm libclang-rt-dev lld
+
+          echo '::group::C tests with external Syntax Dictionary (gcc, arm64)'
+          GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
+            make -C src/c-lib -j "$(nproc)" test \
+              CC=gcc SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C tests with embedded AI table (gcc, arm64)'
+          make -C src/c-lib -j "$(nproc)" test \
+            CC=gcc SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C tests with external Syntax Dictionary (clang+ASAN+LSAN+UBSAN, arm64)'
+          GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
+            make -C src/c-lib -j "$(nproc)" test \
+              SANITIZE=yes SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C tests with embedded AI table (clang+ASAN+LSAN+UBSAN, arm64)'
+          make -C src/c-lib -j "$(nproc)" test \
+            SANITIZE=yes SLOW_TESTS=yes
+          echo '::endgroup::'
+
+          echo '::group::C++ wrapper tests (clang+ASAN+LSAN+UBSAN, arm64)'
+          make -C src/c-lib -j "$(nproc)" test-cpp \
+            SANITIZE=yes
+          echo '::endgroup::'
+
+          echo '::group::Fuzzers (clang+ASAN+LSAN+UBSAN+libFuzzer, arm64)'
+          make -C src/c-lib -j "$(nproc)" fuzz
+          echo '::endgroup::'
+
   ci-build-options:
 
     runs-on: ubuntu-latest
@@ -1207,6 +1261,7 @@ jobs:
       - ci-msan
       - ci-msvc
       - ci-32bit
+      - ci-arm64
       - ci-macos
       - ci-swift
       - ci-scan-build
