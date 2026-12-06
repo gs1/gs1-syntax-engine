@@ -137,7 +137,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_iban(const char* const data, s
 			);
 
 		csum *= weight <= 10 ? 10 : 100;
-		csum += weight - 1;
+		csum += (unsigned int)weight - 1;
 		csum %= 97;
 	}
 
