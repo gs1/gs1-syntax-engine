@@ -364,16 +364,21 @@ jobs:
           sudo apt-get update
           sudo apt-get -y --no-install-recommends install llvm
 
+          # The uninstrumented configurations build as for release, without assert()
           for cfg in \
-            'gcc|-O3 -flto=auto' \
+            'gcc|-O3 -flto=auto -DNDEBUG' \
             'gcc|-O3 -flto=auto -fsanitize=undefined -fno-sanitize-recover=all' \
-            'clang|-O3 -flto' \
+            'clang|-O3 -flto -DNDEBUG' \
             'clang|-O3 -flto -fsanitize=undefined,integer -fno-sanitize-recover=all'
           do
             cc=${cfg%%|*}
             flags=${cfg#*|}
 
             make -C src/c-lib clean
+
+            echo "::group::Library ($cc $flags)"
+            make -C src/c-lib -j "$(nproc)" lib CC="$cc" EXTRA_CFLAGS="$flags"
+            echo '::endgroup::'
 
             echo "::group::C tests with external Syntax Dictionary ($cc $flags)"
             GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \

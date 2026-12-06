@@ -378,14 +378,13 @@ static __ATTR_PURE int compareDLKeyQualifier(const void* const key, const void* 
 
 static int getDLpathAIseqEntry(const gs1_encoder* const ctx, const char (*ais)[MAX_AI_LEN+1], const int len) {
 
-	const size_t bufsize = (size_t)len * (MAX_AI_LEN + 1);
 	char aiseq[MAX_AIS * (MAX_AI_LEN + 1)];
 	char *p;
 	int i;
 	ptrdiff_t index;
 
 	assert(len >= 1);
-	assert(bufsize <= sizeof(aiseq));
+	assert((size_t)len * (MAX_AI_LEN + 1) <= sizeof(aiseq));
 
 	p = aiseq;
 
@@ -1108,6 +1107,7 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 		tok2 = (gs1_tok_t) { .len = 0 };
 		more2 = gs1_tokenise(ctx->dlKeyQualifiers[keyEntry], ' ', &tok2);
 		assert(more2);
+		(void)more2;				// Only read by assert()
 		if (tok2.len != key_len || strncmp(tok2.ptr, key, key_len) != 0)
 			break;
 
@@ -2129,11 +2129,10 @@ void test_dl_testValidateDLpathAIseq(void) {
 		char *p;
 
 		for (num = 0, p = casename; *seq[i][num]; num++, p += n) {
-			n = snprintf(p, sizeof(casename) - (size_t)(p - casename), "%s ", seq[i][num]);
+			n = snprintf(p, sizeof(casename) - (size_t)(p - casename), "%s%s", num ? " " : "", seq[i][num]);
 			assert(n >= 0 || n < (int)(sizeof(casename) - (size_t)(p - casename)));
 		}
 		assert(num > 0);		// Every case has at least one AI
-		*(p-1) = '\0';
 		TEST_CASE(casename);
 
 		TEST_CHECK(isValidDLpathAIseq(ctx, seq[i], num));

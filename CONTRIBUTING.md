@@ -702,7 +702,7 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 - 32-bit Linux CI with gcc and clang (sanitizers), including a brief run of each fuzzer
 - Native arm64 Linux CI (`ubuntu-24.04-arm`, where plain `char` is unsigned) with gcc and clang (sanitizers),
   including the C++ wrapper tests and a brief run of each fuzzer
-- `-O3` with link-time optimisation on Linux, with gcc and clang, each both uninstrumented and under UBSan
+- `-O3` with link-time optimisation on Linux, with gcc and clang, each both as a release build (`-DNDEBUG`) and under UBSan
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected
 - Windows CI with MSVC (warnings-as-errors, x64 Release), plus the C library and its tests in x64 Debug, Win32 Debug and Win32 Release;

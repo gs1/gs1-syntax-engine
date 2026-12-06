@@ -60,9 +60,10 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 	int numlinters, linter;
 	size_t len;
 
-	// First component is the format specification
-	token = gs1_strtok_r(component, ",", &saveptr);
-	assert(token);	// Callers guarantee non-empty component
+	// First component is the format specification, which callers guarantee starts the component
+	token = component;
+	p = gs1_strtok_r(component, ",", &saveptr);
+	assert(p == token);	// Not token = gs1_strtok_r(), which -Wnull-dereference flags under NDEBUG
 	p = token;
 	len = strlen(p);
 	part->opt = (*p == '[') ? OPT : MAN;		// Component is optional
@@ -536,7 +537,7 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 	if (!out) {
 		// LCOV_EXCL_START: test-harness defence — only fires if calloc itself fails inside the helper
 		TEST_ASSERT(out != NULL);
-		goto out;
+		return;
 		// LCOV_EXCL_STOP
 	}
 

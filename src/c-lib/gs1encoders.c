@@ -489,7 +489,6 @@ char* gs1_encoder_getAIdataStr(gs1_encoder* const ctx) {
 
 	int i, j;
 	char *p = ctx->outStr;
-	size_t len;
 
 	assert(ctx);
 	assert(ctx->numAIs <= MAX_AIS);
@@ -503,8 +502,8 @@ char* gs1_encoder_getAIdataStr(gs1_encoder* const ctx) {
 		if (ai->kind == aiValue_aival) {
 			// Worst case write for this AI: "(AI)" plus every value byte
 			// escaped as "\(", with the '<' leaving room for the trailing NUL
-			len = (size_t)ai->ailen + 2 + 2*(size_t)ai->vallen;
-			assert(len < sizeof(ctx->outStr) - (size_t)(p - ctx->outStr));
+			assert((size_t)ai->ailen + 2 + 2*(size_t)ai->vallen <
+			       sizeof(ctx->outStr) - (size_t)(p - ctx->outStr));
 			*p++ = '(';
 			memcpy(p, ai->ai, ai->ailen);
 			p += ai->ailen;

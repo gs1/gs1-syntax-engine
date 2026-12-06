@@ -92,21 +92,14 @@ static const struct symIdEntry symIdTable[] = {
 
 static const __ATTR_PURE char* lookupSymId(const gs1_encoder* const ctx) {
 
+	const aiMode_t aiMode = *ctx->dataStr == '^' ? aiMode_AI : aiMode_NON_AI;
 	size_t i;
-	const char *symId = NULL;
 
-	for (i = 0; i < SIZEOF_ARRAY(symIdTable); i++) {
-		const struct symIdEntry* const entry = &symIdTable[i];
-		if (entry->sym != ctx->sym ||
-		    entry->aiMode != (*ctx->dataStr == '^' ? aiMode_AI : aiMode_NON_AI))
-			continue;
-		symId = entry->symId;
-		break;
+	for (i = 0; ; i++) {
+		assert(i < SIZEOF_ARRAY(symIdTable));	// Every symbology and mode reaching here has an entry
+		if (symIdTable[i].sym == ctx->sym && symIdTable[i].aiMode == aiMode)
+			return symIdTable[i].symId;
 	}
-
-	assert(symId);
-
-	return symId;
 
 }
 
