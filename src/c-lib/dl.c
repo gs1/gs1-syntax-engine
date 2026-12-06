@@ -25,7 +25,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <ctype.h>
 
 #include "syntax/gs1syntaxdictionary.h"
 #include "gs1encoders.h"
@@ -504,7 +503,7 @@ static const struct aiEntry* lookupDLaiEntry(const gs1_encoder* const ctx, const
 
 	if (ctx->permitConvenienceAlphas &&
 	    ailen >= 3 && ailen <= 5 &&
-	    !isdigit((int)*ai))				// Possible convenience alpha
+	    (*ai < '0' || *ai > '9'))			// Possible convenience alpha
 		entry = aiEntryFromAlpha(ctx, ai, ailen);
 
 	*fromAlpha = entry != NULL;
