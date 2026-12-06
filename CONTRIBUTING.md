@@ -699,7 +699,8 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
   including the C++ wrapper tests and a brief run of each fuzzer
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected
-- Windows CI with MSVC (warnings-as-errors, x64 Release)
+- Windows CI with MSVC (warnings-as-errors, x64 Release), plus the C library and its tests in x64 Debug, Win32 Debug and Win32 Release;
+  the test harnesses print debug CRT reports and abort, since a dialog would hang the run
 - macOS CI with clang (ASAN+UBSAN; no LSAN on macOS)
 - C++17 wrapper test binary (`test-cpp`) under each of the above configurations, except MSAN which requires an instrumented C++ standard library
 - Static analysis (scan-build, cppcheck, IWYU)

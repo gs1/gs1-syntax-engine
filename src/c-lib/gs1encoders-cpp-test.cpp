@@ -24,6 +24,27 @@
 #include <utility>
 
 /*
+ *  Make MSVC debug CRT reports fatal and print them, since a dialog hangs unattended runs.
+ */
+#if defined(_MSC_VER) && defined(_DEBUG)
+#  include <crtdbg.h>
+#  include <cstdio>
+#  include <cstdlib>
+// cppcheck-suppress constParameterCallback ; signature fixed by _CRT_REPORT_HOOK
+static int gs1_test_crt_report(int type, char *msg, int *ret) {
+	(void)ret;
+	fputs(msg, stderr);
+	if (type != _CRT_WARN)
+		abort();
+	return 1;
+}
+#  define TEST_INIT do {						\
+	_CrtSetReportHook(gs1_test_crt_report);				\
+	_set_abort_behavior(0, _CALL_REPORTFAULT);			\
+} while (0)
+#endif
+
+/*
  *  Don't flag warnings in third-party test harness code.
  */
 #if defined(__clang__)

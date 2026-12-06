@@ -428,6 +428,70 @@ jobs:
             --no-build --configuration release
           Write-Output '::endgroup::'
 
+  #
+  #  MSVC configurations other than Release|x64: Debug enables assert() and
+  #  the debug CRT's checks; Win32 has a 32-bit size_t
+  #
+  ci-msvc-configs:
+
+    runs-on: windows-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - configuration: Debug
+            platform: x64
+          - configuration: Debug
+            platform: Win32
+          - configuration: Release
+            platform: Win32
+
+    env:
+      CONFIGURATION: ${{ matrix.configuration }}
+      PLATFORM: ${{ matrix.platform }}
+
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      - name: MSVC CI
+        run: |
+          Write-Output "::group::MSBuild C library and tests ($env:CONFIGURATION|$env:PLATFORM)"
+          foreach ($proj in 'gs1encoders', 'gs1encoders-test', 'gs1encoders-cpp-test') {
+            msbuild /t:Build `
+              /p:Configuration=$env:CONFIGURATION `
+              /p:Platform=$env:PLATFORM `
+              /warnaserror src\c-lib\$proj.vcxproj
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Write-Output '::endgroup::'
+
+          $test = "src\c-lib\build\test\$env:PLATFORM\$env:CONFIGURATION\gs1encoders-test.exe"
+          $testcpp = "src\c-lib\build\test-cpp\$env:PLATFORM\$env:CONFIGURATION\gs1encoders-cpp-test.exe"
+
+          Write-Output "::group::C tests with external Syntax Dictionary (MSVC $env:CONFIGURATION|$env:PLATFORM)"
+          $env:GS1_TEST_SYNDICT = "$pwd\src\c-lib\gs1-syntax-dictionary.txt"
+          & $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output '::endgroup::'
+
+          Write-Output "::group::C tests with embedded AI table (MSVC $env:CONFIGURATION|$env:PLATFORM)"
+          $env:GS1_TEST_SYNDICT = ""
+          & $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output '::endgroup::'
+
+          Write-Output "::group::C++ wrapper tests (MSVC $env:CONFIGURATION|$env:PLATFORM)"
+          & $testcpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output '::endgroup::'
+
   ci-macos:
 
     runs-on: macos-latest
@@ -603,7 +667,6 @@ jobs:
             -U CLOCK_MONOTONIC \
             -U RUNNING_ON_VALGRIND \
             -U TEST_FINI \
-            -U TEST_INIT \
             -D'DIAG_PUSH=' \
             -D'DIAG_POP=' \
             -D'DIAG_DISABLE_DEPRECATED_DECLARATIONS=' \
@@ -1260,6 +1323,7 @@ jobs:
       - ci-valgrind
       - ci-msan
       - ci-msvc
+      - ci-msvc-configs
       - ci-32bit
       - ci-arm64
       - ci-macos
