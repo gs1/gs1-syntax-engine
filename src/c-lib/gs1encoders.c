@@ -320,7 +320,7 @@ bool gs1_encoder_setValidateAIassociations(gs1_encoder* const ctx, const bool va
 bool gs1_encoder_getValidationEnabled(gs1_encoder* const ctx, const gs1_encoder_validations_t validation) {
 	assert(ctx);
 	reset_error(ctx);
-	if ((signed int)validation < 0 || validation >= gs1_encoder_vNUMVALIDATIONS) {  // Cast satisfies "unsigned enum < 0" checks
+	if ((unsigned int)validation >= (unsigned int)gs1_encoder_vNUMVALIDATIONS) {  // Rejects negatives too, whatever the enum's size and signedness
 		SET_ERR(UNKNOWN_VALIDATION);
 		return false;
 	}
@@ -329,7 +329,7 @@ bool gs1_encoder_getValidationEnabled(gs1_encoder* const ctx, const gs1_encoder_
 bool gs1_encoder_setValidationEnabled(gs1_encoder* const ctx, const gs1_encoder_validations_t validation, const bool enabled) {
 	assert(ctx);
 	reset_error(ctx);
-	if ((signed int)validation < 0 || validation >= gs1_encoder_vNUMVALIDATIONS) {  // Cast satisfies "unsigned enum < 0" checks
+	if ((unsigned int)validation >= (unsigned int)gs1_encoder_vNUMVALIDATIONS) {  // Rejects negatives too, whatever the enum's size and signedness
 		SET_ERR(UNKNOWN_VALIDATION);
 		return false;
 	}
