@@ -40,6 +40,16 @@
  * Used to validate that an AI component conforms to `Z..99` syntax, and has
  * valid padding if provided.
  *
+ * The data is base64url, as specified by RFC 4648 section 5, whose padding is
+ * optional. When present, the padding completes the final group of four
+ * characters, so the padded data is a multiple of four characters long, with
+ * at most two pad characters. Unpadded data cannot have a final group of one
+ * character, since no encoding produces one.
+ *
+ * The encoding must also be canonical, as defined by RFC 4648 section 3.5: in
+ * a final group of two or three characters, the bits of the last character
+ * that extend beyond the final octet must be zero.
+ *
  * Note: The length of the component is validated by the framework that calls
  * this function.
  *
@@ -51,8 +61,14 @@
  *                      not `NULL`.
  *
  * @return #GS1_LINTER_OK if okay.
+ * @return #GS1_LINTER_INVALID_CSET64_PADDING if the data has an incorrect
+ *         number of pad characters.
  * @return #GS1_LINTER_INVALID_CSET64_CHARACTER if the data contains a
  *         non-CSET 64 character.
+ * @return #GS1_LINTER_INVALID_CSET64_LENGTH if the data has a length that no
+ *         encoding produces.
+ * @return #GS1_LINTER_INVALID_CSET64_ENCODING if the final character has
+ *         non-zero unused bits, so is not that of a canonical encoding.
  *
  */
 GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_cset64(const char* const data, size_t data_len, size_t* const err_pos, size_t* const err_len)
@@ -70,6 +86,8 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_cset64(const char* const data,
 	};
 
 	size_t pads, len, pos;
+	unsigned char c;
+	unsigned int value;
 
 	assert(data);
 
@@ -81,7 +99,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_cset64(const char* const data,
 	for (pads = 0; pads < data_len && data[data_len - pads - 1] == '='; pads++);
 	len = data_len - pads;
 
-	if (GS1_LINTER_UNLIKELY(pads > 2 || (pads > 0 && data_len % 3 != 0)))
+	if (GS1_LINTER_UNLIKELY(pads > 2 || (pads > 0 && data_len % 4 != 0)))
 		GS1_LINTER_RETURN_ERROR(
 			GS1_LINTER_INVALID_CSET64_PADDING,
 			len,
@@ -103,6 +121,50 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_cset64(const char* const data,
 			);
 	}
 
+	/*
+	 * A final group of one character carries too few bits for an octet.
+	 * Padded data cannot have one, having passed the padding check.
+	 *
+	 */
+	if (GS1_LINTER_UNLIKELY(len % 4 == 1))
+		GS1_LINTER_RETURN_ERROR(
+			GS1_LINTER_INVALID_CSET64_LENGTH,
+			len - 1,
+			1
+		);
+
+	/*
+	 * Only a final group of two or three characters has unused bits
+	 *
+	 */
+	if (len % 4 == 0)
+		GS1_LINTER_RETURN_OK;
+
+	/*
+	 * The last character of a final group of two characters carries four
+	 * bits beyond the final octet, and that of a group of three carries two.
+	 * A canonical encoding sets these unused bits to zero.
+	 *
+	 */
+	c = (unsigned char)data[len - 1];
+	if (c >= 'a')
+		value = (unsigned int)(c - 'a' + 26);
+	else if (c == '_')
+		value = 63;
+	else if (c >= 'A')
+		value = (unsigned int)(c - 'A');
+	else if (c >= '0')
+		value = (unsigned int)(c - '0' + 52);
+	else
+		value = 62;	/* "-" */
+
+	if (GS1_LINTER_UNLIKELY(value & (len % 4 == 2 ? 0x0fU : 0x03U)))
+		GS1_LINTER_RETURN_ERROR(
+			GS1_LINTER_INVALID_CSET64_ENCODING,
+			len - 1,
+			1
+		);
+
 	GS1_LINTER_RETURN_OK;
 
 }
@@ -117,17 +179,20 @@ void test_lint_cset64(void)
 
 	UNIT_TEST_PASS(gs1_lint_cset64, "");
 
-	// Padding is optional
-	UNIT_TEST_PASS(gs1_lint_cset64, "1");
-	UNIT_TEST_PASS(gs1_lint_cset64, "12");
+	// Padding is optional, but no encoding has a final group of one character
+	UNIT_TEST_FAIL(gs1_lint_cset64, "1", GS1_LINTER_INVALID_CSET64_LENGTH, "*1*");
+	UNIT_TEST_PASS(gs1_lint_cset64, "1w");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "12345", GS1_LINTER_INVALID_CSET64_LENGTH, "1234*5*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "1 345", GS1_LINTER_INVALID_CSET64_CHARACTER, "1* *345");
 
-	UNIT_TEST_PASS(gs1_lint_cset64, "123");
-	UNIT_TEST_PASS(gs1_lint_cset64, "12=");
-	UNIT_TEST_PASS(gs1_lint_cset64, "1==");
+	// Padding, when present, completes a final group of four characters
+	UNIT_TEST_PASS(gs1_lint_cset64, "12w");
+	UNIT_TEST_PASS(gs1_lint_cset64, "12w=");
+	UNIT_TEST_PASS(gs1_lint_cset64, "1w==");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "12=", GS1_LINTER_INVALID_CSET64_PADDING, "12*=*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "1==", GS1_LINTER_INVALID_CSET64_PADDING, "1*==*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "===", GS1_LINTER_INVALID_CSET64_PADDING, "*===*");
 
-	UNIT_TEST_FAIL(gs1_lint_cset64, "123=", GS1_LINTER_INVALID_CSET64_PADDING, "123*=*");
-	UNIT_TEST_FAIL(gs1_lint_cset64, "12==", GS1_LINTER_INVALID_CSET64_PADDING, "12*==*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "1===", GS1_LINTER_INVALID_CSET64_PADDING, "1*===*");
 
 	UNIT_TEST_FAIL(gs1_lint_cset64, "1234=", GS1_LINTER_INVALID_CSET64_PADDING, "1234*=*");
@@ -143,15 +208,117 @@ void test_lint_cset64(void)
 	UNIT_TEST_FAIL(gs1_lint_cset64, "1=34", GS1_LINTER_INVALID_CSET64_CHARACTER, "1*=*34");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "12=4", GS1_LINTER_INVALID_CSET64_CHARACTER, "12*=*4");
 
+	// RFC 4648 section 10 test vectors, which are identical in base64url,
+	// with and without their padding
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zg==");		// "f"
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zg");
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm8=");		// "fo"
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm8");
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm9v");		// "foo"
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm9vYg==");		// "foob"
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm9vYg");
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm9vYmE=");		// "fooba"
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm9vYmE");
+	UNIT_TEST_PASS(gs1_lint_cset64, "Zm9vYmFy");		// "foobar"
+
+	// RFC 3548 and other examples from the Go encoding/base64 tests,
+	// converted to base64url, with and without their padding
+	UNIT_TEST_PASS(gs1_lint_cset64, "FPucA9l-");		// 14 fb 9c 03 d9 7e
+	UNIT_TEST_PASS(gs1_lint_cset64, "FPucA9k=");		// 14 fb 9c 03 d9
+	UNIT_TEST_PASS(gs1_lint_cset64, "FPucA9k");
+	UNIT_TEST_PASS(gs1_lint_cset64, "FPucAw==");		// 14 fb 9c 03
+	UNIT_TEST_PASS(gs1_lint_cset64, "FPucAw");
+	UNIT_TEST_PASS(gs1_lint_cset64, "c3VyZS4=");		// "sure."
+	UNIT_TEST_PASS(gs1_lint_cset64, "c3VyZQ==");		// "sure"
+	UNIT_TEST_PASS(gs1_lint_cset64, "c3Vy");		// "sur"
+	UNIT_TEST_PASS(gs1_lint_cset64, "c3U=");		// "su"
+	UNIT_TEST_PASS(gs1_lint_cset64, "bGVhc3VyZS4=");	// "leasure."
+	UNIT_TEST_PASS(gs1_lint_cset64, "ZWFzdXJlLg==");	// "easure."
+	UNIT_TEST_PASS(gs1_lint_cset64, "YXN1cmUu");		// "asure."
+	UNIT_TEST_PASS(gs1_lint_cset64, "__8=");		// ff ff
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAAAAA");		// 00 00 00 00
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAAAAA==");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAE=");		// 00 01
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAE");
+
+	// The corrupt inputs from the Go encoding/base64 tests that concern
+	// the character set or padding
+	UNIT_TEST_FAIL(gs1_lint_cset64, "====", GS1_LINTER_INVALID_CSET64_PADDING, "*====*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "x===", GS1_LINTER_INVALID_CSET64_PADDING, "x*===*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "=AAA", GS1_LINTER_INVALID_CSET64_CHARACTER, "*=*AAA");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "A=AA", GS1_LINTER_INVALID_CSET64_CHARACTER, "A*=*AA");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AA=A", GS1_LINTER_INVALID_CSET64_CHARACTER, "AA*=*A");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAAAA", GS1_LINTER_INVALID_CSET64_LENGTH, "AAAA*A*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AA==A", GS1_LINTER_INVALID_CSET64_CHARACTER, "AA*=*=A");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAA=AAAA", GS1_LINTER_INVALID_CSET64_CHARACTER, "AAA*=*AAAA");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "A=", GS1_LINTER_INVALID_CSET64_PADDING, "A*=*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "A==", GS1_LINTER_INVALID_CSET64_PADDING, "A*==*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AA=", GS1_LINTER_INVALID_CSET64_PADDING, "AA*=*");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AA==");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAA=");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAAA");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAAAAA=", GS1_LINTER_INVALID_CSET64_PADDING, "AAAAAA*=*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "YWJjZA=====", GS1_LINTER_INVALID_CSET64_PADDING, "YWJjZA*=====*");
+
+	// In a final group of two characters, the last character has four unused
+	// bits, and in a group of three it has two, which must all be zero
+	UNIT_TEST_PASS(gs1_lint_cset64, "AA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AQ");
+	UNIT_TEST_PASS(gs1_lint_cset64, "Ag");
+	UNIT_TEST_PASS(gs1_lint_cset64, "Aw");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AB", GS1_LINTER_INVALID_CSET64_ENCODING, "A*B*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AP", GS1_LINTER_INVALID_CSET64_ENCODING, "A*P*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AR", GS1_LINTER_INVALID_CSET64_ENCODING, "A*R*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "Af", GS1_LINTER_INVALID_CSET64_ENCODING, "A*f*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "A-", GS1_LINTER_INVALID_CSET64_ENCODING, "A*-*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "A_", GS1_LINTER_INVALID_CSET64_ENCODING, "A*_*");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAE");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAI");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAM");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAQ");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAU");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAY");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAc");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAg");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAk");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAo");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAs");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAw");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AA0");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AA4");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AA8");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAB", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*B*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAD", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*D*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAF", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*F*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAz", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*z*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AA9", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*9*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AA-", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*-*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AA_", GS1_LINTER_INVALID_CSET64_ENCODING, "AA*_*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "12", GS1_LINTER_INVALID_CSET64_ENCODING, "1*2*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "12==", GS1_LINTER_INVALID_CSET64_ENCODING, "1*2*==");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "123", GS1_LINTER_INVALID_CSET64_ENCODING, "12*3*");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "123=", GS1_LINTER_INVALID_CSET64_ENCODING, "12*3*=");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "Zh==", GS1_LINTER_INVALID_CSET64_ENCODING, "Z*h*==");	// Same octet as "Zg=="
+	UNIT_TEST_FAIL(gs1_lint_cset64, "Zm9=", GS1_LINTER_INVALID_CSET64_ENCODING, "Zm*9*=");	// Same octets as "Zm8="
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAAAAw");
+	UNIT_TEST_FAIL(gs1_lint_cset64, "AAAAAAx", GS1_LINTER_INVALID_CSET64_ENCODING, "AAAAAA*x*");
+
+	// A 64-octet value, such as a digital signature, padded to 88 characters
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-Pw==");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-Pw");
+
 	UNIT_TEST_PASS(gs1_lint_cset64, "");
-	UNIT_TEST_PASS(gs1_lint_cset64, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-	UNIT_TEST_PASS(gs1_lint_cset64, "abcdefghijklmnopqrstuvwxyz");
+	UNIT_TEST_PASS(gs1_lint_cset64, "ABCDEFGHIJKLMNOPQRSTUVWXYZAA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "abcdefghijklmnopqrstuvwxyzAA");
 	UNIT_TEST_PASS(gs1_lint_cset64, "0123456789-_");
 
 	UNIT_TEST_FAIL(gs1_lint_cset64, "ABC ", GS1_LINTER_INVALID_CSET64_CHARACTER, "ABC* *");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "AB C", GS1_LINTER_INVALID_CSET64_CHARACTER, "AB* *C");
 	UNIT_TEST_FAIL(gs1_lint_cset64, " ABC", GS1_LINTER_INVALID_CSET64_CHARACTER, "* *ABC");
 
+	// Each character in turn, paired with a valid character where it is valid,
+	// since a single character is not a possible encoding
 	UNIT_TEST_FAIL(gs1_lint_cset64, "\x01", GS1_LINTER_INVALID_CSET64_CHARACTER, "*\x01*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "\x02", GS1_LINTER_INVALID_CSET64_CHARACTER, "*\x02*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "\x03", GS1_LINTER_INVALID_CSET64_CHARACTER, "*\x03*");
@@ -196,19 +363,19 @@ void test_lint_cset64(void)
 	UNIT_TEST_FAIL(gs1_lint_cset64, "*",    GS1_LINTER_INVALID_CSET64_CHARACTER, "***");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "+",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*+*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, ",",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*,*");
-	UNIT_TEST_PASS(gs1_lint_cset64, "-");
+	UNIT_TEST_PASS(gs1_lint_cset64, "-A");
 	UNIT_TEST_FAIL(gs1_lint_cset64, ".",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*.*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "/",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*/*");
-	UNIT_TEST_PASS(gs1_lint_cset64, "0");
-	UNIT_TEST_PASS(gs1_lint_cset64, "1");
-	UNIT_TEST_PASS(gs1_lint_cset64, "2");
-	UNIT_TEST_PASS(gs1_lint_cset64, "3");
-	UNIT_TEST_PASS(gs1_lint_cset64, "4");
-	UNIT_TEST_PASS(gs1_lint_cset64, "5");
-	UNIT_TEST_PASS(gs1_lint_cset64, "6");
-	UNIT_TEST_PASS(gs1_lint_cset64, "7");
-	UNIT_TEST_PASS(gs1_lint_cset64, "8");
-	UNIT_TEST_PASS(gs1_lint_cset64, "9");
+	UNIT_TEST_PASS(gs1_lint_cset64, "0A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "1A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "2A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "3A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "4A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "5A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "6A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "7A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "8A");
+	UNIT_TEST_PASS(gs1_lint_cset64, "9A");
 	UNIT_TEST_FAIL(gs1_lint_cset64, ":",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*:*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, ";",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*;*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "<",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*<*");
@@ -216,64 +383,64 @@ void test_lint_cset64(void)
 	UNIT_TEST_FAIL(gs1_lint_cset64, ">",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*>*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "?",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*?*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "@",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*@*");
-	UNIT_TEST_PASS(gs1_lint_cset64, "A");
-	UNIT_TEST_PASS(gs1_lint_cset64, "B");
-	UNIT_TEST_PASS(gs1_lint_cset64, "C");
-	UNIT_TEST_PASS(gs1_lint_cset64, "D");
-	UNIT_TEST_PASS(gs1_lint_cset64, "E");
-	UNIT_TEST_PASS(gs1_lint_cset64, "F");
-	UNIT_TEST_PASS(gs1_lint_cset64, "G");
-	UNIT_TEST_PASS(gs1_lint_cset64, "H");
-	UNIT_TEST_PASS(gs1_lint_cset64, "I");
-	UNIT_TEST_PASS(gs1_lint_cset64, "J");
-	UNIT_TEST_PASS(gs1_lint_cset64, "K");
-	UNIT_TEST_PASS(gs1_lint_cset64, "L");
-	UNIT_TEST_PASS(gs1_lint_cset64, "M");
-	UNIT_TEST_PASS(gs1_lint_cset64, "N");
-	UNIT_TEST_PASS(gs1_lint_cset64, "O");
-	UNIT_TEST_PASS(gs1_lint_cset64, "P");
-	UNIT_TEST_PASS(gs1_lint_cset64, "Q");
-	UNIT_TEST_PASS(gs1_lint_cset64, "R");
-	UNIT_TEST_PASS(gs1_lint_cset64, "S");
-	UNIT_TEST_PASS(gs1_lint_cset64, "T");
-	UNIT_TEST_PASS(gs1_lint_cset64, "U");
-	UNIT_TEST_PASS(gs1_lint_cset64, "V");
-	UNIT_TEST_PASS(gs1_lint_cset64, "W");
-	UNIT_TEST_PASS(gs1_lint_cset64, "X");
-	UNIT_TEST_PASS(gs1_lint_cset64, "Y");
-	UNIT_TEST_PASS(gs1_lint_cset64, "Z");
+	UNIT_TEST_PASS(gs1_lint_cset64, "AA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "BA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "CA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "DA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "EA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "FA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "GA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "HA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "IA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "JA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "KA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "LA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "MA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "NA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "OA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "PA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "QA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "RA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "SA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "TA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "UA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "VA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "WA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "XA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "YA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "ZA");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "[",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*[*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "\\",   GS1_LINTER_INVALID_CSET64_CHARACTER, "*\\*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "]",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*]*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "^",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*^*");
-	UNIT_TEST_PASS(gs1_lint_cset64, "_");
+	UNIT_TEST_PASS(gs1_lint_cset64, "_A");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "`",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*`*");
-	UNIT_TEST_PASS(gs1_lint_cset64, "a");
-	UNIT_TEST_PASS(gs1_lint_cset64, "b");
-	UNIT_TEST_PASS(gs1_lint_cset64, "c");
-	UNIT_TEST_PASS(gs1_lint_cset64, "d");
-	UNIT_TEST_PASS(gs1_lint_cset64, "e");
-	UNIT_TEST_PASS(gs1_lint_cset64, "f");
-	UNIT_TEST_PASS(gs1_lint_cset64, "g");
-	UNIT_TEST_PASS(gs1_lint_cset64, "h");
-	UNIT_TEST_PASS(gs1_lint_cset64, "i");
-	UNIT_TEST_PASS(gs1_lint_cset64, "j");
-	UNIT_TEST_PASS(gs1_lint_cset64, "k");
-	UNIT_TEST_PASS(gs1_lint_cset64, "l");
-	UNIT_TEST_PASS(gs1_lint_cset64, "m");
-	UNIT_TEST_PASS(gs1_lint_cset64, "n");
-	UNIT_TEST_PASS(gs1_lint_cset64, "o");
-	UNIT_TEST_PASS(gs1_lint_cset64, "p");
-	UNIT_TEST_PASS(gs1_lint_cset64, "q");
-	UNIT_TEST_PASS(gs1_lint_cset64, "r");
-	UNIT_TEST_PASS(gs1_lint_cset64, "s");
-	UNIT_TEST_PASS(gs1_lint_cset64, "t");
-	UNIT_TEST_PASS(gs1_lint_cset64, "u");
-	UNIT_TEST_PASS(gs1_lint_cset64, "v");
-	UNIT_TEST_PASS(gs1_lint_cset64, "w");
-	UNIT_TEST_PASS(gs1_lint_cset64, "x");
-	UNIT_TEST_PASS(gs1_lint_cset64, "y");
-	UNIT_TEST_PASS(gs1_lint_cset64, "z");
+	UNIT_TEST_PASS(gs1_lint_cset64, "aA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "bA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "cA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "dA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "eA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "fA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "gA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "hA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "iA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "jA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "kA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "lA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "mA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "nA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "oA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "pA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "qA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "rA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "sA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "tA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "uA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "vA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "wA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "xA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "yA");
+	UNIT_TEST_PASS(gs1_lint_cset64, "zA");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "{",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*{*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "|",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*|*");
 	UNIT_TEST_FAIL(gs1_lint_cset64, "}",    GS1_LINTER_INVALID_CSET64_CHARACTER, "*}*");
