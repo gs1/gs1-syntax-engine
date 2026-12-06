@@ -276,6 +276,9 @@ FUZZER_PREFIX = $(NAME)-fuzzer-
 FUZZER_SRCS = gs1encoders-fuzzer-ais.c gs1encoders-fuzzer-data.c gs1encoders-fuzzer-dl.c gs1encoders-fuzzer-scandata.c gs1encoders-fuzzer-syn.c
 FUZZER_OBJS = $(addprefix $(BUILD_DIR)/, $(FUZZER_SRCS:.c=.o))
 FUZZER_NAMES = $(patsubst gs1encoders-fuzzer-%.c,%,$(FUZZER_SRCS))
+# Longest input the harnesses accept, MAX_DATA+49, which exceeds libFuzzer's default -max_len of 4096;
+# make fuzz also disables -len_control, which would otherwise ramp up to it too slowly for brief runs
+FUZZER_MAX_LEN = $(shell echo $$(( $$(printf '\043include "enc-private.h"\nMAX_DATA\n' | $(CC) $(EXTRA_CFLAGS) -E -P -I. -x c - | tail -n 1) + 49 )))
 FUZZER_BINS = $(addprefix $(BUILD_DIR)/$(FUZZER_PREFIX),$(FUZZER_NAMES))
 
 FUZZER_CORPUS_PREFIX = corpus-
@@ -618,7 +621,7 @@ $(addprefix fuzzer-,$(FUZZER_NAMES)): fuzzer-%: $(BUILD_DIR)/$(FUZZER_PREFIX)% f
 	@echo
 	@echo "Start $* fuzzer as follows:"
 	@echo
-	@echo '$(SAN_ENV)' $(BUILD_DIR)/$(FUZZER_PREFIX)$* -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$*
+	@echo '$(SAN_ENV)' $(BUILD_DIR)/$(FUZZER_PREFIX)$* -max_len=$(FUZZER_MAX_LEN) -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$*
 	@echo
 
 .PHONY: fuzzer
@@ -627,7 +630,7 @@ fuzzer: $(FUZZER_BINS) | $(FUZZER_CORPUSES) fuzzer-corpus-seeds
 	@echo "Start fuzzing as follows:"
 	@echo
 	@for sym in $^ ; do \
-		echo '$(SAN_ENV)' $$sym -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$${sym##*-} ; echo ; \
+		echo '$(SAN_ENV)' $$sym -max_len=$(FUZZER_MAX_LEN) -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$${sym##*-} ; echo ; \
 	done
 	@echo
 
@@ -646,7 +649,7 @@ fuzz: $(FUZZER_BINS) fuzzer-corpus-seeds | $(FUZZER_CORPUSES)
 		log=$(BUILD_DIR)/fuzz-$$1.log; \
 		echo "Fuzzing $$1 for $(FUZZER_TIME)s"; \
 		$(SAN_ENV) $(BUILD_DIR)/$(FUZZER_PREFIX)$$1 $(FUZZER_CORPUS_PREFIX)$$1 \
-			-max_total_time=$(FUZZER_TIME) -timeout=10 > "$$log" 2>&1 && exit 0; \
+			-max_total_time=$(FUZZER_TIME) -max_len=$(FUZZER_MAX_LEN) -len_control=0 -timeout=10 > "$$log" 2>&1 && exit 0; \
 		cat "$$log"; exit 1' _
 
 .PHONY: clean
