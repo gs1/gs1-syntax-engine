@@ -45,15 +45,24 @@
 /// \endcond
 
 
+/*
+ * GS1_SYNTAX_DICTIONARY_EXPORT marks a symbol for export from the library.
+ * GS1_SYNTAX_DICTIONARY_API adds external linkage for use on declarations
+ * and function definitions. An initialised variable definition must use
+ * GS1_SYNTAX_DICTIONARY_EXPORT, since it cannot also be declared extern.
+ *
+ */
 #ifdef __EMSCRIPTEN__
-#  define GS1_SYNTAX_DICTIONARY_API EMSCRIPTEN_KEEPALIVE
+#  define GS1_SYNTAX_DICTIONARY_EXPORT EMSCRIPTEN_KEEPALIVE
 #elif defined(_WIN32)
-#  define GS1_SYNTAX_DICTIONARY_API __declspec(dllexport)
+#  define GS1_SYNTAX_DICTIONARY_EXPORT __declspec(dllexport)
 #elif defined(__GNUC__) && __GNUC__ >= 4
-#  define GS1_SYNTAX_DICTIONARY_API __attribute__((visibility ("default")))
+#  define GS1_SYNTAX_DICTIONARY_EXPORT __attribute__((visibility ("default")))
 #else
-#  define GS1_SYNTAX_DICTIONARY_API
+#  define GS1_SYNTAX_DICTIONARY_EXPORT
 #endif
+
+#define GS1_SYNTAX_DICTIONARY_API extern GS1_SYNTAX_DICTIONARY_EXPORT
 
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -207,7 +216,7 @@ typedef enum
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wignored-attributes"
 #endif
-GS1_SYNTAX_DICTIONARY_API extern const char *gs1_lint_err_str[];
+GS1_SYNTAX_DICTIONARY_API const char *gs1_lint_err_str[];
 #ifdef __EMSCRIPTEN__
 #pragma clang diagnostic pop
 #endif

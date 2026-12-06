@@ -25,6 +25,7 @@
  */
 
 #include <assert.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 #include "gs1syntaxdictionary.h"
@@ -51,7 +52,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_latitude(const char* const dat
 {
 
 	size_t pos;
-	unsigned long value;
+	uint64_t value;
 
 	assert(data);
 
@@ -78,7 +79,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_latitude(const char* const dat
 				pos,
 				1
 			);
-		value = value * 10 + (unsigned long)(data[pos] - '0');
+		value = value * 10 + (uint64_t)(data[pos] - '0');
 	}
 
 	if (GS1_LINTER_UNLIKELY(value > 1800000000))
@@ -110,6 +111,12 @@ void test_lint_latitude(void)
 	UNIT_TEST_FAIL(gs1_lint_latitude, "123456789x", GS1_LINTER_NON_DIGIT_CHARACTER, "123456789*x*");
 
 	UNIT_TEST_FAIL(gs1_lint_latitude, "1800000001", GS1_LINTER_INVALID_LATITUDE, "*1800000001*");
+
+	/* Values at and beyond the 32-bit limit must not wrap into range */
+	UNIT_TEST_FAIL(gs1_lint_latitude, "4294967295", GS1_LINTER_INVALID_LATITUDE, "*4294967295*");
+	UNIT_TEST_FAIL(gs1_lint_latitude, "4294967296", GS1_LINTER_INVALID_LATITUDE, "*4294967296*");  // 0 mod 2^32
+	UNIT_TEST_FAIL(gs1_lint_latitude, "6094967296", GS1_LINTER_INVALID_LATITUDE, "*6094967296*");  // 1800000000 mod 2^32
+	UNIT_TEST_FAIL(gs1_lint_latitude, "9999999999", GS1_LINTER_INVALID_LATITUDE, "*9999999999*");  // 1410065407 mod 2^32
 
 }
 
