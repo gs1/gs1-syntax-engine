@@ -995,6 +995,10 @@ static bool emitDLAIvaluePair(char** const pp, size_t* const avail, const struct
 }
 
 
+// The emitted-AI bitfield in gs1_generateDLuri holds a bit for each AI element
+GS1_ENCODERS_STATIC_ASSERT(CHAR_BIT * sizeof(uint64_t) >= MAX_AIS);
+
+
 /*
  *  Generate a DL URI from the AI data
  *
@@ -1010,30 +1014,21 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 	bool emitFixed;
 	const char *stem_to_use;
 	const struct aiValue* pathAIs[MAX_AIS] = { NULL };
-	uint64_t outputAIbitfield[157] = { 0 };		// Track when an AI is emitted
+	uint64_t emittedAIs = 0;			// Bit i is set once ctx->aiData[i] is emitted
 	gs1_tok_t tok;
 	bool more;
 
-#define GS1_AI_OUTPUT_VAL(ai, val) do {								\
-	uint8_t k;										\
-	for (k = 0, val = 0; k < (ai)->ailen; k++)						\
-		val = (uint16_t)(val * 10 + ((ai)->ai[k] - '0'));				\
-} while (0)
-
 #define GS1_SET_AI_OUTPUT(ai) do {								\
-	uint16_t val;										\
-	int w = CHAR_BIT * sizeof(outputAIbitfield[0]);						\
-	GS1_AI_OUTPUT_VAL(ai, val);								\
-	assert((size_t)(val/w) < sizeof(outputAIbitfield) / sizeof(outputAIbitfield[0]));	\
-	outputAIbitfield[val/w] |= (UINT64_C(1) << (w-1) >> (val%w));				\
+	assert((ai) >= ctx->aiData && (ai) < ctx->aiData + ctx->numAIs);			\
+	emittedAIs |= UINT64_C(1) << ((ai) - ctx->aiData);					\
 } while (0)
 
 #define GS1_GET_AI_OUTPUT(ai, exists) do {							\
-	uint16_t val;										\
-	int w = CHAR_BIT * sizeof(outputAIbitfield[0]);						\
-	GS1_AI_OUTPUT_VAL(ai, val);								\
-	assert((size_t)(val/w) < sizeof(outputAIbitfield) / sizeof(outputAIbitfield[0]));	\
-	exists = (outputAIbitfield[val/w] & (UINT64_C(1) << (w-1) >> (val%w))) != 0;		\
+	int j;											\
+	for (exists = false, j = 0; !exists && j < ctx->numAIs; j++)				\
+		exists = ((emittedAIs >> j) & 1) &&					\
+			 ctx->aiData[j].ailen == (ai)->ailen &&					\
+			 memcmp(ctx->aiData[j].ai, (ai)->ai, (ai)->ailen) == 0;			\
 } while (0)
 
 	assert(ctx);
@@ -1251,7 +1246,6 @@ too_long:
 	*ctx->outStr = '\0';
 	return NULL;
 
-#undef GS1_AI_OUTPUT_VAL
 #undef GS1_SET_AI_OUTPUT
 #undef GS1_GET_AI_OUTPUT
 
