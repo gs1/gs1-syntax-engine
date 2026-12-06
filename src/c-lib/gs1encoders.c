@@ -115,27 +115,26 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 
 	GS1_ENCODERS_UNPOISON_GUARDS(GS1_ENCODER_GUARDS, ctx);	// Clear any poison left from a prior use of caller-provided storage
 
-	// Set default parameters
-	ctx = memcpy(ctx, (&(struct gs1_encoder) {
-		.localAlloc = !mem,
-		.sym = gs1_encoder_sNONE,
-		.addCheckDigit = false,
-		.permitUnknownAIs = false,
-		.permitZeroSuppressedGTINinDLuris = false,
-		.permitConvenienceAlphas = false,
-		.includeDataTitlesInHRI = false,
-		.aiTable = NULL,
-		.aiTableEntries = 0,
-		.aiTableOwned = NULL,
-		.dlKeyQualifiers = NULL,
-		.numDLkeyQualifiers = 0,
-		.numAIs = 0,
-		.numSortedAIs = 0,
-		.dataStr = { 0 },
-		.errMsg = { 0 },
-		.linterErr = GS1_LINTER_OK,
-		.linterErrMarkup = { 0 }
-	}), sizeof(struct gs1_encoder));
+	// Set default parameters in place, since a compound literal of the context is built on the stack
+	memset(ctx, 0, sizeof(struct gs1_encoder));
+	ctx->localAlloc = !mem;
+	ctx->sym = gs1_encoder_sNONE;
+	ctx->addCheckDigit = false;
+	ctx->permitUnknownAIs = false;
+	ctx->permitZeroSuppressedGTINinDLuris = false;
+	ctx->permitConvenienceAlphas = false;
+	ctx->includeDataTitlesInHRI = false;
+	ctx->aiTable = NULL;
+	ctx->aiTableEntries = 0;
+	ctx->aiTableOwned = NULL;
+	ctx->dlKeyQualifiers = NULL;
+	ctx->numDLkeyQualifiers = 0;
+	ctx->numAIs = 0;
+	ctx->numSortedAIs = 0;
+	*ctx->dataStr = '\0';
+	*ctx->errMsg = '\0';
+	ctx->linterErr = GS1_LINTER_OK;
+	*ctx->linterErrMarkup = '\0';
 
 	GS1_ENCODERS_POISON_GUARDS(GS1_ENCODER_GUARDS, ctx);
 
