@@ -73,6 +73,17 @@ Overview</h2>
 <li><b>Extracted AI buffer:</b> This contains the in-order AI data that was extracted from the input data.</li>
 </ul>
 <p>The main operations of the library involve reading and updating the state of these buffers.</p>
+<h2><a class="anchor" id="embedded-use"></a>
+Embedded Use</h2>
+<p>The C library is suitable for embedded environments:</p>
+<ul>
+<li><b>Embedded environment ready:</b> Needs no operating system, file system, threads or console. With the Syntax Dictionary loader compiled out it requires only a minimal C library, such as newlib. It is written in ISO C99 (requiring an <code>int</code> of at least 32 bits) and regularly tested on Cortex-M0+, M3, M4 and M7 cores, including where plain <code>char</code> is unsigned and enums are short.</li>
+<li><b>No heap required:</b> When the caller provides the context storage, aligned as storage from <code>malloc()</code> is, and the embedded AI table is used, the library makes no heap allocations at all. Otherwise, no heap allocation occurs after initialisation, and heap management can be replaced with the user's own functions.</li>
+<li><b>Bounded stack:</b> No recursion, variable-length arrays or <code>alloca</code>, and no function needs more than 2 KB of stack, so worst-case stack depth can be determined statically.</li>
+<li><b>ROM-able and re-entrant:</b> Constant data, including the embedded AI table, can be placed in flash. All state lives in a caller-owned context with no writable global data, so separate contexts can be used concurrently from different threads or tasks.</li>
+<li><b>Configurable footprint:</b> Buffers are tunable at compile time, allowing a threefold reduction in context size by trading off the longest accepted input. Either the Syntax Dictionary loader or the embedded AI table can be compiled out to reduce code size.</li>
+</ul>
+<p>See <a class="el" href="index.html#compile-time-configuration-macros">Compile-Time Configuration Macros</a> for the corresponding build options.</p>
 <h2><a class="anchor" id="choose-your-api"></a>
 Choose your API</h2>
 <p>This documentation set covers two equivalent surfaces:</p>
@@ -458,7 +469,7 @@ Barcode scan data processing</h3>
 </div><!-- fragment --><dl class="section note"><dt>Note</dt><dd>It is required that AIM Symbology Identifiers are enabled on the barcode reader.</dd>
 <dd>
 It is assumed the scanned barcode message "survives the channel" intact, i.e. that no character substitutions have been made by the reader, in particular that any embedded FNC1 separator characters are correctly represented by GS characters (ASCII 29). If this is not the case then the scanned data should be pre-processed to meet this requirement.</dd></dl>
-<h2><a class="anchor" id="autotoc_md8"></a>
+<h2><a class="anchor" id="compile-time-configuration-macros"></a>
 Compile-Time Configuration Macros</h2>
 <p>The following macros may be defined at compile time to enable or disable optional features. When building with the supplied Makefile they are passed via <code>EXTRA_CFLAGS</code>, for example:</p>
 <div class="fragment"><div class="line">make lib EXTRA_CFLAGS=-DEXCLUDE_SYNTAX_DICTIONARY_LOADER</div>
@@ -481,7 +492,7 @@ Compile-Time Configuration Macros</h2>
 <td class="markdownTableBodyNone">65535   </td><td class="markdownTableBodyNone">Maximum, since the length of each value extracted from the input is held in 16 bits.   </td></tr>
 </table>
 <p><code>GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=&lt;CUSTOM_HEADER.h&gt;</code> : Points to a file that declares alternative heap management routines via the <code>GS1_ENCODERS_CUSTOM_MALLOC</code>, <code>GS1_ENCODERS_CUSTOM_CALLOC</code>, <code>GS1_ENCODERS_CUSTOM_REALLOC</code> and <code>GS1_ENCODERS_CUSTOM_FREE</code> macros. See below for implementation details.</p>
-<h3><a class="anchor" id="autotoc_md9"></a>
+<h3><a class="anchor" id="autotoc_md8"></a>
 Custom heap management routines example</h3>
 <p>Define <code>GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=my_alloc.h</code>.</p>
 <p>Example declarations in <code>my_alloc.h</code>:</p>
