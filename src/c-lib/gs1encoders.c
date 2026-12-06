@@ -126,7 +126,7 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 		.includeDataTitlesInHRI = false,
 		.aiTable = NULL,
 		.aiTableEntries = 0,
-		.aiTableIsDynamic = false,
+		.aiTableOwned = NULL,
 		.dlKeyQualifiers = NULL,
 		.numDLkeyQualifiers = 0,
 		.numAIs = 0,
@@ -230,9 +230,9 @@ void gs1_encoder_free(gs1_encoder* const ctx) {
 	reset_error(ctx);
 
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
-	if (ctx->aiTable && ctx->aiTableIsDynamic) {
-		gs1_freeSyntaxDictionaryEntries(ctx, ctx->aiTable);
-		GS1_ENCODERS_FREE(ctx->aiTable);
+	if (ctx->aiTableOwned) {
+		gs1_freeSyntaxDictionaryEntries(ctx, ctx->aiTableOwned);
+		GS1_ENCODERS_FREE(ctx->aiTableOwned);
 	}
 #endif
 

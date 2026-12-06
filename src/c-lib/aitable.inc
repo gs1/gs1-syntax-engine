@@ -1,4 +1,4 @@
-static struct aiEntry embedded_ai_table[] = {
+static const struct aiEntry embedded_ai_table[] = {
 	AI_ENTRY( "00"  , NO_FNC1, DL_DATA_ATTR, N,18,18,MAN,csum,gcppos2,_, __, __, __, __,                                                        "dlpkey",                                                     "SSCC"                      ),
 	AI_ENTRY( "01"  , NO_FNC1, DL_DATA_ATTR, N,14,14,MAN,csum,gcppos2,_, __, __, __, __,                                                        "ex=255,37 dlpkey=22,10,21|235",                              "GTIN"                      ),
 	AI_ENTRY( "02"  , NO_FNC1, DL_DATA_ATTR, N,14,14,MAN,csum,gcppos2,_, __, __, __, __,                                                        "ex=01,03 req=37",                                            "CONTENT"                   ),

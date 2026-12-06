@@ -281,9 +281,9 @@ struct gs1_encoder {
 	bool localAlloc;			// True if we malloc()ed this struct
 	FILE *outfp;
 
-	struct aiEntry *aiTable;		// Pointer to the AI table
+	const struct aiEntry *aiTable;		// Pointer to the AI table; const so the embedded table is read-only
 	size_t aiTableEntries;			// Number of entries in the AI table
-	bool aiTableIsDynamic;			// True if the AI table is loaded from the Syntax Dictionary
+	struct aiEntry *aiTableOwned;		// Non-const owner of a loaded table, so it can be freed; else NULL
 
 	struct aiValue aiData[MAX_AIS];		// List of AI components
 	GS1_ENCODERS_ASAN_GUARD(aiData)

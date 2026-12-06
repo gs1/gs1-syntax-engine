@@ -121,11 +121,13 @@ redo:
 	 *  Clear the current AI table
 	 *
 	 */
-	if (ctx->aiTable && ctx->aiTableIsDynamic) {
+	if (ctx->aiTableOwned) {
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
-		gs1_freeSyntaxDictionaryEntries(ctx, ctx->aiTable);
+		gs1_freeSyntaxDictionaryEntries(ctx, ctx->aiTableOwned);
 #endif
-		GS1_ENCODERS_FREE(ctx->aiTable);
+		GS1_ENCODERS_FREE(ctx->aiTableOwned);
+		ctx->aiTableOwned = NULL;
+		ctx->aiTable = NULL;
 	}
 
 	/*
@@ -133,21 +135,17 @@ redo:
 	 *  structures with information extracted from the AI table.
 	 *
 	 */
-	if (!aiTable) {
+	if (aiTable) {
+		ctx->aiTable = aiTable;
+		ctx->aiTableOwned = aiTable;
+	} else {
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
-		aiTable = embedded_ai_table;
+		ctx->aiTable = embedded_ai_table;
 #else
 		strcpy(ctx->errMsg, "Embedded AI table is not available");
 		return false;
 #endif
 	}
-
-	ctx->aiTable = aiTable;
-#ifndef EXCLUDE_EMBEDDED_AI_TABLE
-	ctx->aiTableIsDynamic = (aiTable != embedded_ai_table);
-#else
-	ctx->aiTableIsDynamic = true;
-#endif
 
 	ctx->aiTableEntries = 0;
 	for (e = ctx->aiTable; *e->ai; e++)
@@ -164,8 +162,8 @@ redo:
 fail:
 
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
-	if (aiTable != embedded_ai_table) {
-		aiTable = embedded_ai_table;
+	if (aiTable) {
+		aiTable = NULL;
 		goto redo;
 	}
 #endif

@@ -99,7 +99,7 @@ my $entry_rx = qr/
     $
 /x;
 
-print "static struct aiEntry embedded_ai_table[] = {\n";
+print "static const struct aiEntry embedded_ai_table[] = {\n";
 
 while (<>) {
 
