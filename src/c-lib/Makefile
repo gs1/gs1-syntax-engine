@@ -331,8 +331,7 @@ $(BUILD_DIR)/$(NAME).pc: $(NAME).pc.in FORCE | $(BUILD_DIR)/
 #  Static library
 #
 $(BUILD_DIR)/lib$(NAME).$(LIB_STATIC_SUFFIX): $(OBJS)
-	$(AR) cr $@ $^
-	ranlib $@
+	$(AR) crs $@ $^
 
 
 #
