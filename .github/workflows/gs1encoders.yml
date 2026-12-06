@@ -342,6 +342,51 @@ jobs:
           make -C src/c-lib -j "$(nproc)" fuzz
           echo '::endgroup::'
 
+  #
+  #  -O3 with link-time optimisation, where inlining across translation units
+  #  exposes undefined behaviour that the -O1/-O2 builds do not, both under
+  #  UBSan and uninstrumented, since instrumentation inhibits some optimisation
+  #
+  ci-lto:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: LTO CI
+        run: |
+
+          # For llvm-symbolizer and the LLVM linker plugin
+          sudo apt-get update
+          sudo apt-get -y --no-install-recommends install llvm
+
+          for cfg in \
+            'gcc|-O3 -flto=auto' \
+            'gcc|-O3 -flto=auto -fsanitize=undefined -fno-sanitize-recover=all' \
+            'clang|-O3 -flto' \
+            'clang|-O3 -flto -fsanitize=undefined,integer -fno-sanitize-recover=all'
+          do
+            cc=${cfg%%|*}
+            flags=${cfg#*|}
+
+            make -C src/c-lib clean
+
+            echo "::group::C tests with external Syntax Dictionary ($cc $flags)"
+            GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
+              make -C src/c-lib -j "$(nproc)" test \
+                CC="$cc" EXTRA_CFLAGS="$flags" SLOW_TESTS=yes
+            echo '::endgroup::'
+
+            echo "::group::C tests with embedded AI table ($cc $flags)"
+            make -C src/c-lib -j "$(nproc)" test \
+              CC="$cc" EXTRA_CFLAGS="$flags" SLOW_TESTS=yes
+            echo '::endgroup::'
+          done
+
   ci-build-options:
 
     runs-on: ubuntu-latest
@@ -1326,6 +1371,7 @@ jobs:
       - ci-msvc-configs
       - ci-32bit
       - ci-arm64
+      - ci-lto
       - ci-macos
       - ci-swift
       - ci-scan-build
