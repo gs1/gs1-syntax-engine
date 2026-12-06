@@ -307,7 +307,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 				error(NO_FNC1_AI_MUST_BE_PREDEFINED_LENGTH);
 
 	// Total value length must fit the implementation limit that bounds the
-	// per-AI output lines (see the outStr line-budget assert)
+	// output lines (see OUTSTR_HRI)
 	for (part = 0, vlen = 0; part < numparts; part++)
 		vlen += (*entry)->parts[part].max;
 	if (vlen > MAX_AI_VALUE_LEN)

@@ -84,7 +84,12 @@ cp gs1-syntax-dictionary.txt "$SEEDDIR/syn/seed-syntax-dictionary"
 # anything longer, so cap generated inputs at the largest accepted length:
 # without this libFuzzer would settle on its 4096 byte default and never
 # exercise the upper end of those buffers.
-MAX_DATA="$(sed -n 's/^#define[[:space:]]\+MAX_DATA[[:space:]]\+\([0-9]\+\).*/\1/p' enc-private.h)"
+# shellcheck disable=SC2086  # $CFLAGS must undergo word splitting
+MAX_DATA="$(printf '#include "enc-private.h"\nMAX_DATA\n' | $CC $CFLAGS -E -P -I. -x c - | tail -n 1)"
+[[ "$MAX_DATA" =~ ^[0-9]+$ ]] || {
+	echo "Cannot determine MAX_DATA: $MAX_DATA" >&2
+	exit 1
+}
 MAX_LEN=$((MAX_DATA + 49))
 
 mapfile -t FUZZERS < <(find . -maxdepth 1 -name 'gs1encoders-fuzzer-*.c' -printf '%f\n' | sort)

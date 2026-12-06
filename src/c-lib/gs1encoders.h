@@ -316,7 +316,7 @@ GS1_ENCODERS_API size_t gs1_encoder_instanceSize(void);
  * @brief Get the maximum size of the input data buffer for barcode message content.
  *
  * This is an implementation limit that may be lowered for systems with limited
- * memory by rebuilding the library.
+ * memory by rebuilding the library with `GS1_ENCODERS_MAX_DATA` defined.
  *
  * \note
  * In practise each barcode symbology has its own data capacity that may be

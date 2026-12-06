@@ -583,7 +583,7 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 	if (ctx->permitZeroSuppressedGTINinDLuris && strcmp(entry->ai, "01") == 0 &&
 	    (vallen == 13 || vallen == 12 || vallen == 8)) {
 		char *v = dataStr + *dataStr_len;
-		// LCOV_EXCL_START: unreachable while MAX_AIS caps dataStr_len far below MAX_DATA; defence in depth for the unguarded 14-byte write below
+		// LCOV_EXCL_START: unreachable for MAX_DATA >= 33: no URI that long extracts to more than its length, even expanding two GTINs before duplicates are rejected; defence in depth for the unguarded 14-byte write below
 		if (*dataStr_len + 14 > MAX_DATA) {
 			SET_ERR_V(DATA_TOO_LONG, MAX_DATA);
 			goto fail;
@@ -641,6 +641,7 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 
 	assert(ctx);
 	assert(dlData);
+	assert(strlen(dlData) <= MAX_DATA);	// So the extracted element string fits dataStr
 
 	*dataStr = '\0';
 	ctx->err = gs1_encoder_eNO_ERROR;
@@ -1268,12 +1269,14 @@ too_long:
 static void do_test_parseDLuri(gs1_encoder* const ctx, const char* const file, const int line, const gs1_encoder_err_t expect_err, const char* const dlData, const char* const expect) {
 
 	const bool should_succeed = expect_err == gs1_encoder_eNO_ERROR;
-	char in[256] = {0};
-	char out[256];
+	static char in[MAX_DATA+1];
+	static char out[MAX_DATA+1];		// gs1_parseDLuri may write up to MAX_DATA
 	char casename[256];
 
 	snprintf(casename, sizeof(casename), "%s:%d: %s => %s", file, line, dlData, expect);
 	TEST_CASE(casename);
+
+	if (strlen(dlData) > MAX_DATA) return;	// Outside gs1_parseDLuri's contract; setDataStr rejects it
 
 	ctx->numAIs = 0;
 	ctx->numSortedAIs = 0;
@@ -1781,13 +1784,14 @@ void test_dl_parseDLuri(void) {
 	test_parseDLuri(OK, "https://a/01/12312312312333/10/A%4gB", "^011231231231233310A%4gB");
 
 
+#if MAX_DATA >= 31 + MAX_AI_VALUE_LEN + 1	// "https://a/01/12312312312333?99=" then the value
 	/*
 	 *  MAX_AI_VALUE_LEN boundary: AI (99) accepts X..90 in query
 	 *
 	 */
 	{
 		char dlbuf[512] = {0};
-		char outbuf[512];
+		static char outbuf[MAX_DATA+1];
 		char *p;
 		int j;
 
@@ -1811,6 +1815,7 @@ void test_dl_parseDLuri(void) {
 		TEST_CHECK(!gs1_parseDLuri(ctx, dlbuf, outbuf));	// 91 chars, too long
 		TEST_CHECK(ctx->err == gs1_encoder_eAI_VALUE_IS_TOO_LONG);
 	}
+#endif
 
 
 	/*
@@ -1819,9 +1824,10 @@ void test_dl_parseDLuri(void) {
 	 *  because TOO_MANY_AIS fails the parser before validation runs.
 	 *
 	 */
+#if MAX_DATA >= 28 + 6 * MAX_AIS - 1	// "https://a/01/12312312312333?" then "99=XY" joined by "&"
 	{
 		char dlbuf[1024] = {0};
-		char outbuf[1024];
+		static char outbuf[MAX_DATA+1];
 		char *p;
 		int j;
 
@@ -1847,15 +1853,17 @@ void test_dl_parseDLuri(void) {
 		TEST_CHECK(strstr(ctx->errMsg, "Too many AIs") != NULL);
 		TEST_MSG("Expected TOO_MANY_AIS, got: %s", ctx->errMsg);
 	}
+#endif
 
 
 	/*
 	 *  MAX_AIS boundary via ignored (non-AI) query parameters
 	 *
 	 */
+#if MAX_DATA >= 28 + 3 * MAX_AIS - 1	// "https://a/01/12312312312333?" then "XY" joined by "&"
 	{
 		char dlbuf[1024] = {0};
-		char outbuf[1024];
+		static char outbuf[MAX_DATA+1];
 		char *p;
 		int j;
 
@@ -1875,6 +1883,7 @@ void test_dl_parseDLuri(void) {
 		TEST_CHECK(ctx->err == gs1_encoder_eTOO_MANY_AIS);
 		TEST_MSG("Err: %s", ctx->errMsg);
 	}
+#endif
 
 
 	/*
@@ -2311,7 +2320,7 @@ void test_dl_generateDLuri(void) {
 			"(01)12312312312326(99)123456",		// Path and query attribute
 		};
 		const size_t cap = sizeof(ctx->outStr);
-		char stembuf[2*MAX_DATA + 16];
+		char stembuf[SIZEOF_FIELD(struct gs1_encoder, outStr) + 16];
 		size_t d;
 
 		for (d = 0; d < sizeof(datasets) / sizeof(datasets[0]); d++) {

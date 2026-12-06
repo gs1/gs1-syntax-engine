@@ -626,6 +626,20 @@ make lib EXTRA_CFLAGS=-DEXCLUDE_SYNTAX_DICTIONARY_LOADER
    function, i.e. this option is mutually exclusive of
    `EXCLUDE_EMBEDDED_AI_TABLE`.
 
+`GS1_ENCODERS_MAX_DATA=<LENGTH>`
+:  Sets the maximum length of the input data, which defaults to 8191. Input
+   that is longer is rejected as too long. Each unit costs about 3 bytes of
+   context, which is about 37 KB at the default and 12 KB at the minimum. The
+   configured value is reported by gs1_encoder_getMaxDataStrLength().
+
+   | Length       | Use case                                                                  |
+   |--------------|---------------------------------------------------------------------------|
+   | 512          | Minimum. A scanner that reads most forms of 2D content, and GS1 Digital Link URIs with short stems and few data attributes. |
+   | 8191         | Default. Accepts the content of any barcode, the largest being a QR Code of 7089 digits, and any GS1 element string expressed normally. |
+   | 12000        | A server that must accept any conformant GS1 Digital Link URI, however contrived. Percent-encoding can triple the length of AI values, and the longest encoded forms of the data attributes total under 10000 characters, plus the stem. |
+   | 20000        | As above, but also permitting unknown AIs with the ::gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR validation disabled. A URI with 63 unknown AIs as data attributes, each with 90 percent-encoded characters, is about 17500 characters plus the stem. |
+   | 65535        | Maximum, since the length of each value extracted from the input is held in 16 bits. |
+
 `GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=<CUSTOM_HEADER.h>`
 :  Points to a file that declares alternative heap management routines via
    the `GS1_ENCODERS_CUSTOM_MALLOC`, `GS1_ENCODERS_CUSTOM_CALLOC`,

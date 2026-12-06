@@ -35,8 +35,12 @@
 #endif
 
 
-// Implementation limits that can be changed
-#define MAX_DATA	8191	// Maximum input buffer size
+// Maximum input data length, which integrators may lower to reduce the size of
+// the context, e.g. -DGS1_ENCODERS_MAX_DATA=512
+#ifndef GS1_ENCODERS_MAX_DATA
+#define GS1_ENCODERS_MAX_DATA	8191
+#endif
+#define MAX_DATA	GS1_ENCODERS_MAX_DATA
 
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -130,6 +134,8 @@
 
 #define SIZEOF_ARRAY(x) (sizeof(x) / sizeof(x[0]))
 #define SIZEOF_FIELD(t, f) sizeof(((t *)0)->f)
+#define GS1_ENCODERS_MIN_OF(a, b) ((a) < (b) ? (a) : (b))
+#define GS1_ENCODERS_MAX_OF(a, b) ((a) > (b) ? (a) : (b))
 
 // Portable compile-time assertion
 #define GS1_ENCODERS_STATIC_ASSERT_(cond, id)	typedef char gs1_encoders_static_assert_##id[(cond) ? 1 : -1]
@@ -247,6 +253,29 @@ typedef enum {
 } gs1_encoder_err_t;
 
 
+/*
+ *  Sizing of outStr from the longest output of each writer, given that AI
+ *  values occupy distinct parts of an input of at most MAX_DATA bytes and that
+ *  the loader caps AI value and data title lengths:
+ *
+ *    getAIdataStr: "(AI)" then the value with each byte escaped ("(" -> "\("),
+ *                  no more than twice the input since AIs have >= 2 digits
+ *    getScanData:  the input plus at most 7 bytes of symbology identifiers and
+ *                  padding, for UPC with a composite component
+ *    getHRI:       "data_title (AI) value\0" per AI, bounded by both the AI
+ *                  count and the input length
+ *
+ *  getDLignoredQueryParams copies parts of the input; getDLuri reports any URI
+ *  that exceeds outStr as too long.
+ *
+ */
+#define OUTSTR_ESCAPED_AI_DATA	(2 * MAX_DATA + 1)
+#define OUTSTR_SCAN_DATA	(MAX_DATA + 7 + 1)
+#define OUTSTR_HRI		GS1_ENCODERS_MIN_OF(MAX_AIS * (MAX_AI_TITLE_LEN + MAX_AI_LEN + MAX_AI_VALUE_LEN + 5), \
+					 MAX_AIS * (MAX_AI_TITLE_LEN + 5) + MAX_DATA)
+#define OUTSTR_SIZE		GS1_ENCODERS_MAX_OF(GS1_ENCODERS_MAX_OF(OUTSTR_ESCAPED_AI_DATA, OUTSTR_SCAN_DATA), OUTSTR_HRI)
+
+
 struct gs1_encoder {
 
 	gs1_encoder_symbologies_t sym;		// Symbology type
@@ -272,7 +301,7 @@ struct gs1_encoder {
 	char dlAIbuffer[MAX_DATA+1];		// Populated with unbracketed AI string extracted from DL input
 	GS1_ENCODERS_ASAN_GUARD(dlAIbuffer)
 
-	char outStr[2*MAX_DATA+1];		// Buffer to return formatted data
+	char outStr[OUTSTR_SIZE];		// Buffer to return formatted data
 	GS1_ENCODERS_ASAN_GUARD(outStr)
 
 	char *outHRI[MAX_AIS];			// Array of AI element string for HRI printing
@@ -305,24 +334,14 @@ struct gs1_encoder {
 };
 
 
-/*
- *  Compile-time guarantee that every per-AI output line fits within its share
- *  of outStr (sizeof(outStr) / MAX_AIS), so that MAX_AIS lines never overrun it.
- *  The loader caps AI value and data title lengths so these bounds hold:
- *
- *    getHRI:       "data_title (AI) value\0"
- *    getAIdataStr: "(AI)" then the value with each byte escaped ("(" -> "\(")
- *
- */
-GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, outStr) / MAX_AIS >= MAX_AI_TITLE_LEN + MAX_AI_LEN + MAX_AI_VALUE_LEN + 5);
-GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, outStr) / MAX_AIS >= MAX_AI_LEN + 2*MAX_AI_VALUE_LEN + 2);
+// outStr holds the longest output of any of its writers (see OUTSTR_SIZE)
+GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, outStr) >= OUTSTR_ESCAPED_AI_DATA);
+GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, outStr) >= OUTSTR_SCAN_DATA);
+GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, outStr) >= OUTSTR_HRI);
 
 // Linter failure markup is "(AI)before|error|after" over a single AI value,
 // whose length the loader caps at MAX_AI_VALUE_LEN
 GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, linterErrMarkup) >= MAX_AI_LEN + MAX_AI_VALUE_LEN + 5);
-
-// getAIdataStr rendering of dataStr may escape ("(" -> "\(") every byte
-GS1_ENCODERS_STATIC_ASSERT(SIZEOF_FIELD(struct gs1_encoder, outStr) >= 2 * MAX_DATA + 1);
 
 // AI lengths, including the length-by-prefix table values, are held in uint8_t
 GS1_ENCODERS_STATIC_ASSERT(MAX_AI_LEN <= UINT8_MAX);
@@ -334,6 +353,16 @@ GS1_ENCODERS_STATIC_ASSERT(MAX_AI_VALUE_LEN <= UINT8_MAX);
 // aiValue.vallen is uint16_t and DL ignored query params are bounded only by
 // the input size
 GS1_ENCODERS_STATIC_ASSERT(MAX_DATA <= UINT16_MAX);
+
+// The input must have room for at least one element string of maximum length
+GS1_ENCODERS_STATIC_ASSERT(MAX_DATA >= 1 + MAX_AI_LEN + MAX_AI_VALUE_LEN);
+
+// Supported minimum, since below it the context barely shrinks and short DL
+// URIs no longer fit; the unit tests still validate the sizing down to the
+// limit above
+#ifndef UNIT_TESTS
+GS1_ENCODERS_STATIC_ASSERT(MAX_DATA >= 512);
+#endif
 
 // AI lookup and validation machinery indexes by the first two digits of an AI
 GS1_ENCODERS_STATIC_ASSERT(MIN_AI_LEN >= 2);

@@ -22,8 +22,10 @@
 #define UNITTEST_H
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "gs1encoders.h"
+#include "enc-private.h"
 
 
 /*
@@ -44,6 +46,19 @@ static inline gs1_encoder *gs1_encoder_unit_test_init(void) {
 	};
 	return gs1_encoder_init_ex(NULL, &opts);
 }
+
+
+/*
+ *  For a test vector longer than MAX_DATA, as when the library is built with a
+ *  small GS1_ENCODERS_MAX_DATA, check that the setter rejects it as too long,
+ *  yielding true so that the vector's remaining checks are skipped
+ *
+ */
+#define TEST_REJECTED_AS_TOO_LONG(setter, ctx, in)					\
+	(strlen(in) > MAX_DATA &&							\
+	 (TEST_CHECK(!(setter)((ctx), (in))),						\
+	  TEST_CHECK((ctx)->err == gs1_encoder_eDATA_TOO_LONG),				\
+	  true))
 
 
 /* Expected-error alias: test call sites write OK for success */

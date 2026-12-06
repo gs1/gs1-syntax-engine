@@ -454,6 +454,14 @@ jobs:
             echo '::endgroup::'
           done
 
+          # The unit tests with a small GS1_ENCODERS_MAX_DATA, as an embedded integrator might build
+          make -C src/c-lib clean
+          echo '::group::C tests with GS1_ENCODERS_MAX_DATA=512 and embedded AI table (mps2-an385 -mcpu=cortex-m0plus -Os -DNDEBUG)'
+          make -C src/c-lib -j "$(nproc)" test-cortex-m \
+            CORTEX_M_MACHINE=mps2-an385 CORTEX_M_CPU=-mcpu=cortex-m0plus \
+            EXTRA_CFLAGS='-Os -DNDEBUG -DGS1_ENCODERS_MAX_DATA=512' SLOW_TESTS=yes
+          echo '::endgroup::'
+
   ci-build-options:
 
     runs-on: ubuntu-latest
@@ -486,6 +494,29 @@ jobs:
             exit 1
           fi
           grep -q 'mutually exclusive' both-excluded.log
+          echo '::endgroup::'
+
+          # GS1_ENCODERS_MAX_DATA at its supported minimum, and at the lowest value for
+          # which the buffer sizing is calculated, which the unit tests may build
+          for max_data in 512 95; do
+            echo "::group::C tests with GS1_ENCODERS_MAX_DATA=$max_data and external Syntax Dictionary (clang+ASAN+LSAN+UBSAN)"
+            GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
+              make -C src/c-lib -j "$(nproc)" test \
+                CC=clang SANITIZE=yes SLOW_TESTS=yes EXTRA_CFLAGS=-DGS1_ENCODERS_MAX_DATA=$max_data
+            echo '::endgroup::'
+
+            echo "::group::C tests with GS1_ENCODERS_MAX_DATA=$max_data and embedded AI table (clang+ASAN+LSAN+UBSAN)"
+            make -C src/c-lib -j "$(nproc)" test \
+              CC=clang SANITIZE=yes SLOW_TESTS=yes EXTRA_CFLAGS=-DGS1_ENCODERS_MAX_DATA=$max_data
+            echo '::endgroup::'
+          done
+
+          echo '::group::GS1_ENCODERS_MAX_DATA below the supported minimum is rejected'
+          if make -C src/c-lib lib EXTRA_CFLAGS=-DGS1_ENCODERS_MAX_DATA=511 > max-data-too-small.log 2>&1; then
+            echo 'Build unexpectedly succeeded with GS1_ENCODERS_MAX_DATA below the supported minimum'
+            exit 1
+          fi
+          grep -q 'gs1_encoders_static_assert' max-data-too-small.log
           echo '::endgroup::'
 
   ci-msvc:
