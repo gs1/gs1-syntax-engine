@@ -726,6 +726,33 @@ jobs:
             --suppress=preprocessorErrorDirective:ai.h \
             --suppress=unusedFunction:gs1encoders.hpp .
 
+      #
+      #  Each context holds all mutable state, so the library is thread-safe
+      #  per context only while every global object is read-only
+      #
+      - name: check for writable global data
+        run: |
+          make -C src/c-lib clean
+          make -C src/c-lib -j "$(nproc)" libstatic
+          rm -rf objs && mkdir objs
+          ( cd objs && ar x ../src/c-lib/build/libgs1encoders.a )
+          writable=$(
+            for o in objs/*.o; do
+              objdump -t "$o" | awk -v o="${o#objs/}" '
+                { for (i = 2; i < NF; i++) if ($i == "O") break }
+                i < NF && $(i+1) !~ /^\.(rodata|data\.rel\.ro)/ {
+                  print o ": " $NF " in " $(i+1)
+                }'
+            done
+          )
+          rm -rf objs
+          if [ -n "$writable" ]; then
+            echo 'Writable global data defeats per-context thread safety:'
+            echo "$writable"
+            exit 1
+          fi
+          echo 'No writable global data'
+
   ci-abi-check:
 
     runs-on: ubuntu-latest

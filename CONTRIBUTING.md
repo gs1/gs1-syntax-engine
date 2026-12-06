@@ -704,7 +704,7 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
   the test harnesses print debug CRT reports and abort, since a dialog would hang the run
 - macOS CI with clang (ASAN+UBSAN; no LSAN on macOS)
 - C++17 wrapper test binary (`test-cpp`) under each of the above configurations, except MSAN which requires an instrumented C++ standard library
-- Static analysis (scan-build, cppcheck, IWYU)
+- Static analysis (scan-build, cppcheck, IWYU), and a check that the library has no writable global data, on which per-context thread safety depends
 - Code coverage with a hard 100%-line-coverage gate (`lcov --fail-under-lines 100`); HTML report uploaded as an artifact
 - ABI compatibility check vs the latest release tag (`abi-dumper` + `abi-compliance-checker`)
 - Java wrapper tests on Linux, macOS, Windows
