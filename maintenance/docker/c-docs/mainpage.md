@@ -47,6 +47,36 @@ internal "data buffers":
 The main operations of the library involve reading and updating the state of
 these buffers.
 
+### Embedded Use {#embedded-use}
+
+The C library is suitable for embedded environments:
+
+  * **Embedded environment ready:** Needs no operating system, file system,
+    threads or console. With the Syntax Dictionary loader compiled out it
+    requires only a minimal C library, such as newlib. It is written in ISO C99
+    (requiring an `int` of at least 32 bits) and regularly tested on Cortex-M0+,
+    M3, M4 and M7 cores, including where plain `char` is unsigned and enums are
+    short.
+  * **No heap required:** When the caller provides the context storage,
+    aligned as storage from `malloc()` is, and the embedded AI table is used,
+    the library makes no heap allocations at all. Otherwise, no heap allocation
+    occurs after initialisation, and heap management can be replaced with the
+    user's own functions.
+  * **Bounded stack:** No recursion, variable-length arrays or `alloca`, and no
+    function needs more than 2 KB of stack, so worst-case stack depth can be
+    determined statically.
+  * **ROM-able and re-entrant:** Constant data, including the embedded AI table,
+    can be placed in flash. All state lives in a caller-owned context with no
+    writable global data, so separate contexts can be used concurrently from
+    different threads or tasks.
+  * **Configurable footprint:** Buffers are tunable at compile time, allowing a
+    threefold reduction in context size by trading off the longest accepted
+    input. Either the Syntax Dictionary loader or the embedded AI table can be
+    compiled out to reduce code size.
+
+See [Compile-Time Configuration Macros](#compile-time-configuration-macros) for
+the corresponding build options.
+
 ### Choose your API {#choose-your-api}
 
 This documentation set covers two equivalent surfaces:
@@ -599,7 +629,7 @@ represented by GS characters (ASCII 29). If this is not the case then the
 scanned data should be pre-processed to meet this requirement.
 
 
-### Compile-Time Configuration Macros
+### Compile-Time Configuration Macros {#compile-time-configuration-macros}
 
 The following macros may be defined at compile time to enable or disable
 optional features. When building with the supplied Makefile they are passed
