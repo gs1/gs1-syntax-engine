@@ -528,8 +528,7 @@ static const struct aiEntry* lookupDLaiEntry(const gs1_encoder* const ctx, const
  * path info and query parameter processing. The undecoded value directly
  * follows the AI and its terminating "/" or "=".
  *
- * Returns false on failure, with an error set except on writeDataStr
- * overflow, where the caller's fail handling provides the generic error.
+ * Returns false on failure, with an error set.
  *
  */
 static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* const entry,

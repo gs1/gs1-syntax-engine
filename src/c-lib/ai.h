@@ -144,10 +144,12 @@ struct validationEntry {
 
 
 // Write to unbracketed AI dataStr checking for overflow against the
-// destination's remaining capacity (dataStrCap must be in scope)
+// destination's remaining capacity (ctx and dataStrCap must be in scope)
 #define writeDataStr(v, v_len, offset) do {				\
-	if (*(offset) + v_len > dataStrCap)				\
+	if (*(offset) + v_len > dataStrCap) {				\
+		SET_ERR_V(DATA_TOO_LONG, MAX_DATA);			\
 		goto fail;						\
+	}								\
 	memcpy(dataStr + *(offset), v, v_len);				\
 	*(offset) += v_len;						\
 	dataStr[*(offset)] = '\0';					\

@@ -1520,7 +1520,7 @@ void test_ai_parseAIdata(void) {
 		ctx->numAIs = 0;
 		ctx->numSortedAIs = 0;
 		TEST_CHECK(!gs1_parseAIdata(ctx, "(99)ABCDEFGHIJ", buf, 5));	// Output exceeds cap
-		TEST_CHECK(ctx->err == gs1_encoder_eAI_PARSE_FAILED);
+		TEST_CHECK(ctx->err == gs1_encoder_eDATA_TOO_LONG);
 		for (k = 6; k < sizeof(buf); k++)
 			if (buf[k] != '#') clobbered++;
 		TEST_CHECK(clobbered == 0);			// Nothing written past the cap
