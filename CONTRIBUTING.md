@@ -109,6 +109,8 @@ allocating new memory.
 **Heap allocation**:
 
 - Don't heap allocate after init is complete.
+- Don't heap allocate at all when the caller provides the context storage and
+  the embedded AI table is used; `test_api_initNoHeap` enforces this.
 - Always use the allocation macros, never direct `malloc`/`calloc`/`realloc`/`free`:
 
 | Macro                  | Wraps     |
@@ -359,6 +361,12 @@ Techniques used:
 - **Static initialization**: The entire table is initialized at compile time with zero runtime parsing
 
 This provides a human-readable format that is type-checked by the compiler and has no runtime overhead.
+
+The generator also emits the sorted list of DL key-qualifier sequences derived
+from the `dlpkey` attributes, which `gs1_populateDLkeyQualifiers` would
+otherwise build on the heap at init. That function remains for tables loaded
+from a Syntax Dictionary file, and `test_dl_embeddedKeyQualifiers` checks that
+the two lists agree.
 
 ### Unknown AI Vivification
 

@@ -2,7 +2,8 @@
 
 #
 #  This script can be used to build the embedded AI table (in ai.c) from the
-#  Syntax Dictionary.
+#  Syntax Dictionary, together with the sorted list of valid DL key-qualifier
+#  sequences derived from its dlpkey attributes.
 #
 #      cat gs1-syntax-dictionary.txt | ./build-embedded-ai-table.pl > aitable.inc
 #
@@ -99,6 +100,8 @@ my $entry_rx = qr/
     $
 /x;
 
+my @dl_key_qualifiers;
+
 print "static const struct aiEntry embedded_ai_table[] = {\n";
 
 while (<>) {
@@ -159,6 +162,22 @@ while (<>) {
     $specstr = sprintf("%-100s", $specstr);
 
     $keyvals =~ s/\s+/ /g;
+
+    # Each dlpkey alternative yields the key followed by every subset of its
+    # qualifiers, in order, as gs1_populateDLkeyQualifiers() does at run time
+    foreach (split(' ', $keyvals)) {
+        my @alternatives = /^dlpkey$/ ? ('') : /^dlpkey=(.*)$/ ? split(/\|/, $1) : next;
+        foreach my $alternative (@alternatives) {
+            foreach my $ai ($aimin..$aimax) {
+                my @sequences = ($ai);
+                foreach my $qualifier (split(',', $alternative)) {
+                    push @sequences, map { "$_ $qualifier" } @sequences;
+                }
+                push @dl_key_qualifiers, @sequences;
+            }
+        }
+    }
+
     $keyvals = sprintf("%-62s", "\"$keyvals\",");
 
     $title =~ s/²/^2/;
@@ -173,4 +192,9 @@ while (<>) {
 }
 
 print "\tAI_ENTRY_TERMINATOR\n";
+print "};\n";
+
+print "\n";
+print "static const char *const embedded_dl_key_qualifiers[] = {\n";
+print "\t\"$_\",\n" foreach sort @dl_key_qualifiers;
 print "};\n";

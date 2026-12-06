@@ -298,7 +298,8 @@ struct gs1_encoder {
 
 	uint8_t aiLengthByPrefix[100];		// AI length by two-digit prefix
 
-	char** dlKeyQualifiers;			// List of valid DL key qualifier association strings
+	const char *const *dlKeyQualifiers;	// Sorted list of valid DL key-qualifier sequences; const so the embedded list is read-only
+	char **dlKeyQualifiersOwned;		// Non-const owner of a list built for a loaded table, so it can be freed; else NULL
 	int numDLkeyQualifiers;			// Number of dlKeyQualifiers strings
 
 };
@@ -429,6 +430,9 @@ void test_api_copyHRI(void);
 void test_api_getDLignoredQueryParams(void);
 void test_api_copyDLignoredQueryParams(void);
 void test_api_allocFailures(void);
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+void test_api_initNoHeap(void);
+#endif
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
 void test_api_brokenPrefixSyndict(void);
 void test_api_tooManyDLkeyQualifiersSyndict(void);

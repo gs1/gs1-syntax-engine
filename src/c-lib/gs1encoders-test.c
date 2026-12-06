@@ -105,6 +105,9 @@ TEST_LIST = {
     { "api_getDLignoredQueryParams", test_api_getDLignoredQueryParams },
     { "api_copyDLignoredQueryParams", test_api_copyDLignoredQueryParams },
     { "api_allocFailures", test_api_allocFailures },
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+    { "api_initNoHeap", test_api_initNoHeap },
+#endif
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
     { "api_brokenPrefixSyndict", test_api_brokenPrefixSyndict },
     { "api_tooManyDLkeyQualifiersSyndict", test_api_tooManyDLkeyQualifiersSyndict },
@@ -157,8 +160,11 @@ TEST_LIST = {
     { "dl_URIunescape", test_dl_URIunescape },
     { "dl_URIescape", test_dl_URIescape },
     { "dl_generateDLuri", test_dl_generateDLuri },
-    { "dl_allocFailures", test_dl_allocFailures },
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+    { "dl_allocFailures", test_dl_allocFailures },
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+    { "dl_embeddedKeyQualifiers", test_dl_embeddedKeyQualifiers },
+#endif
     { "dl_keyQualifierLimit", test_dl_keyQualifierLimit },
 #endif
 

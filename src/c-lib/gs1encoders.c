@@ -128,6 +128,7 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 	ctx->aiTableEntries = 0;
 	ctx->aiTableOwned = NULL;
 	ctx->dlKeyQualifiers = NULL;
+	ctx->dlKeyQualifiersOwned = NULL;
 	ctx->numDLkeyQualifiers = 0;
 	ctx->numAIs = 0;
 	ctx->numSortedAIs = 0;
@@ -176,6 +177,7 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 #endif
 	}
 
+	// LCOV_EXCL_START: only fails under EXCLUDE_EMBEDDED_AI_TABLE; otherwise setAItable falls back to embedded
 	if (!gs1_setAItable(ctx, sd)) {
 
 		gs1_encoder_init_status_t localStatus;
@@ -185,18 +187,17 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 		case gs1_encoder_eFAILED_TO_REALLOC_FOR_KEY_QUALIFIERS:
 			localStatus = GS1_ENCODERS_INIT_FAILED_NO_MEM;
 			break;
-		// LCOV_EXCL_START: only reachable under EXCLUDE_EMBEDDED_AI_TABLE; otherwise setAItable falls back to embedded
 		case gs1_encoder_eAI_TABLE_BROKEN_PREFIXES_DIFFER_IN_LENGTH:
 			localStatus = GS1_ENCODERS_INIT_FAILED_AI_TABLE_CORRUPT;
 			break;
 		default:
 			localStatus = GS1_ENCODERS_INIT_FAILED_NO_EMBEDDED_TABLE;
 			break;
-		// LCOV_EXCL_STOP
 		}
 		RETURN_FAIL(localStatus, ctx->errMsg);
 
 	}
+	// LCOV_EXCL_STOP
 	gs1_loadValidationTable(ctx);
 
 	return ctx;
@@ -2256,6 +2257,7 @@ void test_api_allocFailures(void) {
 		TEST_CHECK(ctx == NULL);
 		test_alloc_fail_at = 0;
 
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 		/* Alloc 2: sd malloc failure in gs1_loadSyntaxDictionary */
 		test_alloc_fail_at = 2;
 		ctx = gs1_encoder_init_ex(NULL, &opts);
@@ -2273,26 +2275,37 @@ void test_api_allocFailures(void) {
 		ctx = gs1_encoder_init_ex(NULL, &opts);
 		TEST_CHECK(ctx == NULL);
 		test_alloc_fail_at = 0;
+#endif
 	}
 
-	/*
-	 *  gs1_setAItable failure path: no syndict so we go straight
-	 *  to the embedded table. Alloc 2 is the dlKeyQualifiers
-	 *  initial malloc in gs1_populateDLkeyQualifiers, whose failure
-	 *  sets FAILED_TO_MALLOC_FOR_KEY_QUALIFIERS and exercises the
-	 *  error-classification switch in gs1_encoder_init_ex.
-	 *
-	 */
+#if defined(EXCLUDE_EMBEDDED_AI_TABLE) && !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER)
+	// Without an embedded table to fall back to, failing to build the DL key-qualifier list fails init
 	{
+		gs1_encoder_init_status_t status = GS1_ENCODERS_INIT_SUCCESS;
 		gs1_encoder_init_opts_t opts = {
-			.struct_size = sizeof(gs1_encoder_init_opts_t),
+			.struct_size		= sizeof(gs1_encoder_init_opts_t),
+			.status			= &status,
+			.syntaxDictionary	= "gs1-syntax-dictionary.txt",
 		};
-		test_alloc_fail_at = 2;
-		ctx = gs1_encoder_init_ex(NULL, &opts);
-		TEST_CHECK(ctx == NULL);
-		test_alloc_fail_at = 0;
+		bool sawNoMem = false;
+		int i;
+		for (i = 2; ; i++) {			// Alloc 1 is the context, whose failure is tested above
+			gs1_encoder *ctx2;
+			test_alloc_fail_at = i;
+			ctx2 = gs1_encoder_init_ex(NULL, &opts);
+			test_alloc_fail_at = 0;
+			if (ctx2) {
+				gs1_encoder_free(ctx2);
+				break;
+			}
+			// cppcheck-suppress knownConditionTrueFalse ; status is written through opts.status
+			sawNoMem |= (status == GS1_ENCODERS_INIT_FAILED_NO_MEM);
+		}
+		TEST_CHECK(sawNoMem);
 	}
+#endif
 
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 	/*
 	 *  Loading an explicit Syntax Dictionary exercises the parser
 	 *  allocation path; alloc 2 (sd malloc) should still fail gracefully.
@@ -2308,8 +2321,30 @@ void test_api_allocFailures(void) {
 		TEST_CHECK(ctx == NULL);
 		test_alloc_fail_at = 0;
 	}
+#endif
 
 }
+
+
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+
+void test_api_initNoHeap(void) {
+
+	gs1_encoder *ctx;
+
+	// With caller-provided storage and the embedded table, init attempts no allocation
+	test_alloc_fail_at = 1;
+	ctx = gs1_encoder_init_ex(&static_buf, NULL);
+	TEST_CHECK(ctx != NULL);
+	TEST_CHECK(test_alloc_fail_at == 1);	// Counter untouched
+	test_alloc_fail_at = 0;
+
+	// Nothing to release, and gcc -fanalyzer misreads gs1_encoder_free() as freeing the static storage
+	(void)ctx;
+
+}
+
+#endif
 
 
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)

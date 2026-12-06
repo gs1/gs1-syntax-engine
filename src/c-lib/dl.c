@@ -169,9 +169,12 @@ static const struct aiEntry* aiEntryFromAlpha(const gs1_encoder* const ctx, cons
 }
 
 
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+
 /*
  *  Load the list of valid DL key-qualifier associations from the attrs of the
- *  AI table entries.
+ *  AI table entries. The embedded table's list is precomputed instead, by
+ *  build-embedded-ai-table.pl.
  *
  *  We store the set of all valid key/key-qualifier associations as a sorted
  *  array of space-separated AI sequences which we can efficiently search.
@@ -327,7 +330,8 @@ bool gs1_populateDLkeyQualifiers(gs1_encoder* const ctx) {
 	 */
 	qsort(dlKeyQualifiers, pos, sizeof(dlKeyQualifiers[0]), q_cmp);
 
-	ctx->dlKeyQualifiers = dlKeyQualifiers;
+	ctx->dlKeyQualifiersOwned = dlKeyQualifiers;
+	ctx->dlKeyQualifiers = (const char *const *)dlKeyQualifiers;	// C has no implicit conversion that adds const at both levels
 	ctx->numDLkeyQualifiers = (int)pos;
 
 	return true;
@@ -347,20 +351,23 @@ fail:
 }
 
 
-void gs1_freeDLkeyQualifiers(gs1_encoder* const ctx) {
+#endif  /* EXCLUDE_SYNTAX_DICTIONARY_LOADER */
 
-	int i;
+
+void gs1_freeDLkeyQualifiers(gs1_encoder* const ctx) {
 
 	assert(ctx);
 
-	if (!ctx->dlKeyQualifiers)
-		return;
+	if (ctx->dlKeyQualifiersOwned) {
+		int i;
+		for (i = 0; i < ctx->numDLkeyQualifiers; i++)
+			GS1_ENCODERS_FREE(ctx->dlKeyQualifiersOwned[i]);
+		GS1_ENCODERS_FREE(ctx->dlKeyQualifiersOwned);
+		ctx->dlKeyQualifiersOwned = NULL;
+	}
 
-	for (i = 0; i < ctx->numDLkeyQualifiers; i++)
-		GS1_ENCODERS_FREE(ctx->dlKeyQualifiers[i]);
-
-	GS1_ENCODERS_FREE(ctx->dlKeyQualifiers);
 	ctx->dlKeyQualifiers = NULL;
+	ctx->numDLkeyQualifiers = 0;
 
 }
 
@@ -2352,6 +2359,8 @@ void test_dl_generateDLuri(void) {
 }
 
 
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+
 void test_dl_allocFailures(void) {
 
 	gs1_encoder* ctx;
@@ -2403,7 +2412,34 @@ void test_dl_allocFailures(void) {
 }
 
 
-#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+
+void test_dl_embeddedKeyQualifiers(void) {
+
+	gs1_encoder *ctx;
+	const char *const *embedded;
+	int num, i;
+
+	TEST_ASSERT((ctx = gs1_encoder_init_ex(NULL, NULL)) != NULL);	// Embedded table
+	assert(ctx);
+	embedded = ctx->dlKeyQualifiers;
+	num = ctx->numDLkeyQualifiers;
+	TEST_CHECK(ctx->dlKeyQualifiersOwned == NULL);
+
+	// The list precomputed by build-embedded-ai-table.pl matches one built from the embedded table
+	TEST_ASSERT(gs1_populateDLkeyQualifiers(ctx));
+	TEST_CHECK(ctx->numDLkeyQualifiers == num);
+	for (i = 0; i < num && i < ctx->numDLkeyQualifiers; i++) {
+		TEST_CHECK(strcmp(ctx->dlKeyQualifiers[i], embedded[i]) == 0);
+		TEST_MSG("Entry %d: built '%s'; precomputed '%s'", i, ctx->dlKeyQualifiers[i], embedded[i]);
+	}
+
+	gs1_encoder_free(ctx);
+
+}
+
+#endif  /* EXCLUDE_EMBEDDED_AI_TABLE */
+
 
 void test_dl_keyQualifierLimit(void) {
 

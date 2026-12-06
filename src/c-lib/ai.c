@@ -154,8 +154,18 @@ redo:
 	if (!populateAIlengthByPrefix(ctx))
 		goto fail;
 
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+	if (ctx->aiTable == embedded_ai_table) {	// Its DL key-qualifier list is precomputed, so needs no heap
+		ctx->dlKeyQualifiers = embedded_dl_key_qualifiers;
+		ctx->numDLkeyQualifiers = (int)SIZEOF_ARRAY(embedded_dl_key_qualifiers);
+		return true;
+	}
+#endif
+
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 	if (!gs1_populateDLkeyQualifiers(ctx))
 		goto fail;
+#endif
 
 	return true;
 
@@ -168,7 +178,7 @@ fail:
 	}
 #endif
 
-	return false;
+	return false;	// LCOV_EXCL_LINE: only reachable under EXCLUDE_EMBEDDED_AI_TABLE, since the embedded table cannot fail
 
 }
 

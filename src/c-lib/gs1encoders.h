@@ -273,6 +273,11 @@ GS1_ENCODERS_API char* gs1_encoder_getVersion(void);
  *
  * This function returns the minimum size required for such a buffer.
  *
+ * When such a buffer is provided and the embedded AI table is used, the
+ * library makes no heap allocations at all, neither during initialisation nor
+ * afterwards. Loading a Syntax Dictionary file allocates storage for the
+ * loaded table, which gs1_encoder_free() releases.
+ *
  * Example of a user of the library allocating its own heap storage:
  *
  * \code{.c}
@@ -295,7 +300,7 @@ GS1_ENCODERS_API char* gs1_encoder_getVersion(void);
  * void myFunc(void) {
  * 	gs1_encoder *ctx;
  * 	size_t mem = gs1_encoder_instanceSize();
- * 	assert(sizeof(prealloc) <= mem);
+ * 	assert(sizeof(prealloc) >= mem);
  * 	ctx = gs1_encoder_init_ex((void *)prealloc, NULL);
  * 	...
  * }
@@ -403,6 +408,10 @@ GS1_ENCODERS_API GS1_ENCODERS_DEPRECATED gs1_encoder* gs1_encoder_init(void *mem
  *
  * @note If opts is provided, `opts->struct_size` must be initialised to
  * `sizeof(gs1_encoder_init_opts_t)`
+ *
+ * @note If mem is provided and the embedded AI table is used then the library
+ * makes no heap allocations, neither during initialisation nor afterwards.
+ * See gs1_encoder_instanceSize().
  *
  * @see gs1_encoder_init()
  * @see gs1_encoder_instanceSize()
