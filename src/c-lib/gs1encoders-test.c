@@ -108,6 +108,9 @@ TEST_LIST = {
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
     { "api_initNoHeap", test_api_initNoHeap },
 #endif
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+    { "api_outStrWorstCase", test_api_outStrWorstCase },
+#endif
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
     { "api_brokenPrefixSyndict", test_api_brokenPrefixSyndict },
     { "api_tooManyDLkeyQualifiersSyndict", test_api_tooManyDLkeyQualifiersSyndict },

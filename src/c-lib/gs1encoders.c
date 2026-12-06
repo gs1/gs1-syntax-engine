@@ -2347,6 +2347,111 @@ void test_api_initNoHeap(void) {
 #endif
 
 
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+
+/*
+ *  Fill count AIs having the longest permitted data titles with as much
+ *  value data as cap and MAX_AI_VALUE_LEN permit, each value byte being fill,
+ *  giving input "^6000vvv^6001vvv..."
+ *
+ */
+static size_t outStrWorstCaseInput(char* const buf, const size_t cap, const char fill, const size_t count) {
+
+	const size_t valTotal = count * MAX_AI_VALUE_LEN < cap - 1 - count * 5 ?
+				count * MAX_AI_VALUE_LEN : cap - 1 - count * 5;
+	size_t n = 0;
+	size_t i;
+
+	assert(cap > 1 + count * 5);
+	for (i = 0; i < count; i++) {
+		const size_t vlen = valTotal / count + (i < valTotal % count ? 1 : 0);
+		buf[n++] = '^';
+		buf[n++] = '6';
+		buf[n++] = (char)('0' + i / 100);
+		buf[n++] = (char)('0' + i / 10 % 10);
+		buf[n++] = (char)('0' + i % 10);
+		memset(buf + n, fill, vlen);
+		n += vlen;
+	}
+	buf[n] = '\0';
+	return valTotal;
+
+}
+
+
+void test_api_outStrWorstCase(void) {
+
+	const char* const path = "test-syndict-worst-case.txt";
+	static char in[MAX_DATA+1];
+	char title[MAX_AI_TITLE_LEN+1];
+	gs1_encoder *ctx;
+	FILE *fp;
+	char **hri;
+	const char *out;
+	size_t valTotal, len;
+	int i, n;
+
+	gs1_encoder_init_opts_t opts = {
+		.struct_size		= sizeof(gs1_encoder_init_opts_t),
+		.syntaxDictionary	= path,
+	};
+
+	memset(title, 'T', MAX_AI_TITLE_LEN);
+	title[MAX_AI_TITLE_LEN] = '\0';
+
+	fp = fopen(path, "w");
+	TEST_ASSERT(fp != NULL);
+	if (!fp) return;
+	for (i = 0; i < MAX_AIS; i++)
+		fprintf(fp, "6%03d  ?  X..%d  # %s\n", i, MAX_AI_VALUE_LEN, title);
+	fclose(fp);
+
+	TEST_ASSERT((ctx = gs1_encoder_init_ex(NULL, &opts)) != NULL);
+	assert(ctx);
+	remove(path);
+
+	// getHRI: "data_title (AI) value\0" per AI
+	gs1_encoder_setIncludeDataTitlesInHRI(ctx, true);
+	valTotal = outStrWorstCaseInput(in, sizeof(in), 'A', MAX_AIS);
+	TEST_ASSERT(gs1_encoder_setDataStr(ctx, in));
+	TEST_ASSERT((n = gs1_encoder_getHRI(ctx, &hri)) == MAX_AIS);
+	for (i = 0, len = 0; i < n; i++)
+		len += strlen(hri[i]) + 1;
+	TEST_CHECK(len == MAX_AIS * (MAX_AI_TITLE_LEN + 4 + 5) + valTotal);
+	TEST_MSG("HRI %zu bytes", len);
+	TEST_CHECK(len <= sizeof(ctx->outStr));
+
+	// getAIdataStr: "(AI)" then every value byte escaped as "\("
+	valTotal = outStrWorstCaseInput(in, sizeof(in), '(', MAX_AIS);
+	TEST_ASSERT(gs1_encoder_setDataStr(ctx, in));
+	TEST_ASSERT((out = gs1_encoder_getAIdataStr(ctx)) != NULL);
+	assert(out);
+	len = strlen(out) + 1;
+	TEST_CHECK(len == MAX_AIS * (4 + 2) + 2 * valTotal + 1);
+	TEST_MSG("AI data %zu bytes", len);
+	TEST_CHECK(len <= sizeof(ctx->outStr));
+
+	// getScanData: UPC-A with a computed check digit and a composite component
+	// has the greatest overhead, "]E00" + 12 digits + "|]e0" + CC without "^"
+	TEST_ASSERT(gs1_encoder_setSym(ctx, gs1_encoder_sUPCA));
+	TEST_ASSERT(gs1_encoder_setAddCheckDigit(ctx, true));
+	memcpy(in, "01234567890|", 12);
+	outStrWorstCaseInput(in + 12, sizeof(in) - 12, 'A', MAX_AIS - 1);	// The CC separator takes an aiData slot
+	TEST_ASSERT(gs1_encoder_setDataStr(ctx, in));
+	TEST_ASSERT((out = gs1_encoder_getScanData(ctx)) != NULL);
+	assert(out);
+	len = strlen(out);
+	TEST_CHECK(len == strlen(in) + 7);
+	TEST_MSG("Scan data %zu bytes for %zu input", len, strlen(in));
+	TEST_CHECK(len < sizeof(ctx->outStr));
+
+	gs1_encoder_free(ctx);
+
+}
+
+#endif
+
+
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
 
 void test_api_brokenPrefixSyndict(void) {

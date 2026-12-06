@@ -433,6 +433,9 @@ void test_api_allocFailures(void);
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
 void test_api_initNoHeap(void);
 #endif
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+void test_api_outStrWorstCase(void);
+#endif
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
 void test_api_brokenPrefixSyndict(void);
 void test_api_tooManyDLkeyQualifiersSyndict(void);
