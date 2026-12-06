@@ -603,6 +603,14 @@ ASAN_OPTIONS="symbolize=1 detect_leaks=1" ./build-fuzzer/gs1encoders-fuzzer-ais 
     -jobs=$(nproc) -workers=$(nproc) corpus-ais
 ```
 
+To build and seed the fuzzers and run each one briefly, as CI does, failing
+if any reports a problem:
+
+```bash
+make -j $(nproc) fuzz                       # 20 seconds per fuzzer
+make -j $(nproc) fuzz FUZZER_TIME=300       # Longer run
+```
+
 To regenerate seeds for an existing corpus, delete the corpus directory first.
 
 **OSS-Fuzz**: the same five targets are continuously fuzzed by OSS-Fuzz. The
@@ -685,7 +693,7 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 - Linux CI with gcc (`-fanalyzer`) and clang (ASAN+LSAN+UBSAN)
 - MemorySanitizer build (clang+MSAN) on Linux
 - Valgrind memcheck on Linux
-- Fuzzer build (clang+ASAN+LSAN+UBSAN+libFuzzer), which also seeds each corpus, failing if any seed triggers a finding
+- Fuzzing (clang+ASAN+LSAN+UBSAN+libFuzzer): builds the fuzzers, seeds each corpus and runs each fuzzer briefly, failing on any finding
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected
 - Windows CI with MSVC (warnings-as-errors, x64 Release)

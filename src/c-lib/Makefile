@@ -77,7 +77,7 @@ CFLAGS_O = -O2
 CFLAGS_V = -fvisibility=hidden
 endif
 
-ifneq ($(filter fuzzer fuzzer-% fuzzer-corpus-seeds,$(MAKECMDGOALS)),)
+ifneq ($(filter fuzz fuzzer fuzzer-% fuzzer-corpus-seeds,$(MAKECMDGOALS)),)
 BUILD_DIR = build-fuzzer
 SANITIZE = yes
 FUZZER_SAN_OPT = ,fuzzer
@@ -581,6 +581,24 @@ fuzzer: $(FUZZER_BINS) | $(FUZZER_CORPUSES) fuzzer-corpus-seeds
 		echo '$(SAN_ENV)' $$sym -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$${sym##*-} ; echo ; \
 	done
 	@echo
+
+#
+#  Run each fuzzer for FUZZER_TIME seconds from its seeded corpus, several at
+#  once, failing if any of them reports a problem. -timeout bounds the time
+#  spent on any single input, which -max_total_time does not interrupt.
+#
+#    make fuzz [FUZZER_TIME=20]
+#
+FUZZER_TIME = 20
+
+.PHONY: fuzz
+fuzz: $(FUZZER_BINS) fuzzer-corpus-seeds | $(FUZZER_CORPUSES)
+	@printf '%s\n' $(FUZZER_NAMES) | xargs -n 1 -P `$(NPROC)` sh -c ' \
+		log=$(BUILD_DIR)/fuzz-$$1.log; \
+		echo "Fuzzing $$1 for $(FUZZER_TIME)s"; \
+		$(SAN_ENV) $(BUILD_DIR)/$(FUZZER_PREFIX)$$1 $(FUZZER_CORPUS_PREFIX)$$1 \
+			-max_total_time=$(FUZZER_TIME) -timeout=10 > "$$log" 2>&1 && exit 0; \
+		cat "$$log"; exit 1' _
 
 .PHONY: clean
 clean:

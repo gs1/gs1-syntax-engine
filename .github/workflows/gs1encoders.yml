@@ -227,8 +227,8 @@ jobs:
           # For llvm-symbolizer and lld
           sudo apt-get -y --no-install-recommends install llvm lld
 
-          echo '::group::Build fuzzers and seed their corpora (clang+ASAN+LSAN+UBSAN+libFuzzer)'
-          make -C src/c-lib -j "$(nproc)" fuzzer
+          echo '::group::Build fuzzers, seed their corpora and run each briefly (clang+ASAN+LSAN+UBSAN+libFuzzer)'
+          make -C src/c-lib -j "$(nproc)" fuzz
           echo '::endgroup::'
 
   ci-build-options:
