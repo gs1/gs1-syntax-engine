@@ -565,6 +565,11 @@ make -j $(nproc) test MSAN=yes
 # GCC static analyser
 make -j $(nproc) test ANALYZER=yes
 
+# Cross-build for a Cortex-M core and run under QEMU with semihosting
+# (requires gcc-arm-none-eabi, libnewlib-arm-none-eabi and qemu-system-arm)
+make -j $(nproc) test-cortex-m
+make -j $(nproc) test-cortex-m CORTEX_M_CPU="-mcpu=cortex-m7" CORTEX_M_MACHINE=mps2-an500
+
 # Code coverage report (generates build-coverage/coverage-report/)
 # CI enforces 100% line coverage via `lcov --fail-under-lines 100`
 make coverage
@@ -703,6 +708,8 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 - Native arm64 Linux CI (`ubuntu-24.04-arm`, where plain `char` is unsigned) with gcc and clang (sanitizers),
   including the C++ wrapper tests and a brief run of each fuzzer
 - `-O3` with link-time optimisation on Linux, with gcc and clang, each both as a release build (`-DNDEBUG`) and under UBSan
+- Bare-metal Cortex-M (`arm-none-eabi-gcc`, where plain `char` is unsigned and enums are short): the library for M0+, M4, M7 and M33
+  cores, and the test suite run under QEMU for M0+, M3, M4 and M7
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected
 - Windows CI with MSVC (warnings-as-errors, x64 Release), plus the C library and its tests in x64 Debug, Win32 Debug and Win32 Release;

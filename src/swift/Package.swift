@@ -48,6 +48,7 @@ let package = Package(
                 "c-lib/example.c",
                 "c-lib/gs1encoders-cpp-app.cpp",
                 "c-lib/gs1encoders-test.c",
+                "c-lib/test-cortex-m.c",
                 "c-lib/gs1encoders-cpp-test.cpp",
                 "c-lib/gs1encoders-fuzzer-ais.c",
                 "c-lib/gs1encoders-fuzzer-data.c",

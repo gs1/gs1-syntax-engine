@@ -42,7 +42,7 @@ git archive HEAD src/c-lib | tar -x --strip-components=2 -C "$DIST/Sources/CGS1E
 # Keep only sources the Swift target builds; aitable.inc stays (it is #included).
 (cd "$DIST/Sources/CGS1Encoders/c-lib" &&
 	rm -f ./*.vcxproj ./*.vcxproj.filters ./*.cpp ./*.hpp ./*.pl Makefile README.md \
-		gs1-syntax-dictionary.txt example.c gs1encoders-test.c gs1encoders-fuzzer-*.c acutest.h &&
+		gs1-syntax-dictionary.txt example.c gs1encoders-test.c test-*.c gs1encoders-fuzzer-*.c acutest.h &&
 	rm -f syntax/gs1syntaxdictionary-test.c syntax/acutest.h syntax/unittest.h syntax/test-gcp-lookup.h)
 
 # Replace the umbrella-header symlink with a real copy so the module map resolves it.

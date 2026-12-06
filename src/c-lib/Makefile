@@ -19,6 +19,8 @@
 
 .DEFAULT_GOAL := default
 
+comma := ,
+
 VERSION := $(shell egrep -m1 -o '^[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+' ../../CHANGES)
 
 MAJOR = $(word 1,$(subst ., ,$(VERSION)))
@@ -28,7 +30,14 @@ PATCH = $(word 3,$(subst ., ,$(VERSION)))
 NAME = gs1encoders
 
 BUILD_DIR = build
-ALL_BUILD_DIRS = build build-test build-fuzzer build-msan build-coverage build-wasm
+ALL_BUILD_DIRS = build build-test build-fuzzer build-msan build-coverage build-wasm build-cortex-m
+
+
+# Cross-build the unit tests for a Cortex-M core; set before ARCH is derived from CC
+ifneq ($(filter test-cortex-m,$(MAKECMDGOALS)),)
+CC = arm-none-eabi-gcc
+AR = arm-none-eabi-ar
+endif
 
 
 ARCH := $(shell $(CC) -dumpmachine)
@@ -56,6 +65,20 @@ endif
 ifneq ($(filter test,$(MAKECMDGOALS)),)
 BUILD_DIR = build-test
 UNIT_TEST_CFLAGS = -DUNIT_TESTS -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=test-heap.h -DGS1_LINTER_CUSTOM_GCP_LOOKUP_H=test-gcp-lookup.h
+endif
+
+# Unit tests on a Cortex-M core under QEMU, e.g. CORTEX_M_CPU="-mcpu=cortex-m7" CORTEX_M_MACHINE=mps2-an500
+ifneq ($(filter test-cortex-m,$(MAKECMDGOALS)),)
+BUILD_DIR = build-cortex-m
+CORTEX_M_CPU ?= -mcpu=cortex-m3
+CORTEX_M_MACHINE ?= mps2-an385
+# Acutest has no bare-metal branch: it uses errno without including errno.h and leaves hosted helpers unused
+UNIT_TEST_CFLAGS = -DUNIT_TESTS -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=test-heap.h -DGS1_LINTER_CUSTOM_GCP_LOOKUP_H=test-gcp-lookup.h \
+	$(CORTEX_M_CPU) -mthumb --specs=rdimon.specs -include errno.h -Wno-unused-parameter -Wno-unused-function \
+	$(if $(GS1_TEST_SYNDICT),-DCORTEX_M_SYNDICT_ENV='"GS1_TEST_SYNDICT=$(GS1_TEST_SYNDICT)"')
+TEST_LDFLAGS = -Wl,--section-start=.vectors=0 -Wl,--wrap=main $(BUILD_DIR)/$(CORTEX_M_SRC:.c=.o)
+TEST_RUN = qemu-system-arm -M $(CORTEX_M_MACHINE) -nographic -monitor none -serial none \
+	-semihosting-config enable=on,target=native,arg=test$(if $(TEST),$(comma)arg=$(TEST)) -kernel
 endif
 
 WASM_DIR = ../js-wasm
@@ -239,6 +262,9 @@ TEST_OBJ = $(BUILD_DIR)/$(TEST_SRC:.c=.o)
 CPP_TEST_SRC = gs1encoders-cpp-test.cpp
 CPP_TEST_BIN = $(BUILD_DIR)/$(NAME)-cpp-test.$(BIN_SUFFIX)
 
+CORTEX_M_SRC = test-cortex-m.c
+TEST_SUPPORT_SRCS = $(wildcard test-*.c)
+
 LINTER_TEST_SRC = syntax/gs1syntaxdictionary-test.c
 LINTER_TEST_OBJ = $(BUILD_DIR)/$(LINTER_TEST_SRC:.c=.o)
 LINTER_TEST_BIN = $(BUILD_DIR)/gs1syntaxdictionary-test.$(BIN_SUFFIX)
@@ -255,7 +281,7 @@ FUZZER_CORPUSES = $(addsuffix /,$(addprefix $(FUZZER_CORPUS_PREFIX),$(FUZZER_NAM
 FUZZER_SEED_SOURCES = *test*.c dl.c ai.c scandata.c syn.c
 
 ALL_SRCS = $(wildcard *.c) $(wildcard syntax/*.c)
-SRCS = $(filter-out $(EXAMPLE_SRC) $(TEST_SRC) $(LINTER_TEST_SRC) $(FUZZER_SRCS), $(ALL_SRCS))
+SRCS = $(filter-out $(EXAMPLE_SRC) $(TEST_SRC) $(LINTER_TEST_SRC) $(TEST_SUPPORT_SRCS) $(FUZZER_SRCS), $(ALL_SRCS))
 OBJS = $(addprefix $(BUILD_DIR)/, $(SRCS:.c=.o))
 DEPS = $(addprefix $(BUILD_DIR)/, $(ALL_SRCS:.c=.d)) $(FUZZER_OBJS:.o=.d)
 
@@ -350,15 +376,15 @@ $(EXAMPLE_BIN): $(BUILD_DIR)/lib$(NAME).$(LIB_DYN_SUFFIX) $(EXAMPLE_SRC)
 #
 #  Test binary
 #
-$(TEST_BIN): $(OBJS) $(TEST_OBJ)
-	$(CC) $(CFLAGS) $(OBJS) $(TEST_OBJ) -o $(TEST_BIN)
+$(TEST_BIN): $(OBJS) $(TEST_OBJ) $(filter %.o,$(TEST_LDFLAGS))
+	$(CC) $(CFLAGS) $(OBJS) $(TEST_OBJ) $(TEST_LDFLAGS) -o $(TEST_BIN)
 
 
 #
 #  Linter test binary (mirrors gs1-syntax-dictionary upstream)
 #
-$(LINTER_TEST_BIN): $(SYNTAX_OBJS) $(LINTER_TEST_OBJ)
-	$(CC) $(CFLAGS) $(SYNTAX_OBJS) $(LINTER_TEST_OBJ) -o $(LINTER_TEST_BIN)
+$(LINTER_TEST_BIN): $(SYNTAX_OBJS) $(LINTER_TEST_OBJ) $(filter %.o,$(TEST_LDFLAGS))
+	$(CC) $(CFLAGS) $(SYNTAX_OBJS) $(LINTER_TEST_OBJ) $(TEST_LDFLAGS) -o $(LINTER_TEST_BIN)
 
 
 #
@@ -458,6 +484,12 @@ wasm: $(WASM_JS)
 test: $(TEST_BIN) $(LINTER_TEST_BIN)
 	$(SAN_ENV) ./$(TEST_BIN) $(TEST)
 	$(SAN_ENV) ./$(LINTER_TEST_BIN) $(TEST)
+
+# Build the unit tests for a Cortex-M core and run them under QEMU, with semihosting
+.PHONY: test-cortex-m
+test-cortex-m: $(TEST_BIN) $(LINTER_TEST_BIN)
+	$(TEST_RUN) $(TEST_BIN)
+	$(TEST_RUN) $(LINTER_TEST_BIN)
 
 # Build and run the C++ wrapper test suite against the in-tree shared library.
 .PHONY: test-cpp

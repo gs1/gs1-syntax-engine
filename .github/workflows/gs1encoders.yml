@@ -392,6 +392,68 @@ jobs:
             echo '::endgroup::'
           done
 
+  ci-cortex-m:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Cortex-M CI
+        run: |
+
+          sudo apt-get update
+          sudo apt-get -y --no-install-recommends install gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+
+          # The library under the full warning set and stack frame limit, for each class of core
+          for cpu in \
+            '-mcpu=cortex-m0plus' \
+            '-mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16' \
+            '-mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16' \
+            '-mcpu=cortex-m33'
+          do
+            for flags in \
+              '-Os -DNDEBUG -DEXCLUDE_SYNTAX_DICTIONARY_LOADER' \
+              '-O2' \
+              '-O3 -DNDEBUG -DEXCLUDE_EMBEDDED_AI_TABLE'
+            do
+              make -C src/c-lib clean
+              echo "::group::Library ($cpu $flags)"
+              make -C src/c-lib -j "$(nproc)" libstatic \
+                CC=arm-none-eabi-gcc AR=arm-none-eabi-ar EXTRA_CFLAGS="$cpu -mthumb $flags"
+              arm-none-eabi-size -t src/c-lib/build/libgs1encoders.a | tail -1
+              echo '::endgroup::'
+            done
+          done
+
+          # The unit tests on QEMU's MPS2 boards; ARMv6-M code also runs on the Cortex-M3
+          for cfg in \
+            'mps2-an385|-mcpu=cortex-m0plus|-Os -DNDEBUG' \
+            'mps2-an385|-mcpu=cortex-m3|' \
+            'mps2-an386|-mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16|-O3 -DNDEBUG' \
+            'mps2-an500|-mcpu=cortex-m7 -mfloat-abi=hard -mfpu=fpv5-d16|'
+          do
+            IFS='|' read -r machine cpu flags <<< "$cfg"
+
+            make -C src/c-lib clean
+
+            echo "::group::C tests with external Syntax Dictionary ($machine $cpu $flags)"
+            make -C src/c-lib -j "$(nproc)" test-cortex-m \
+              CORTEX_M_MACHINE="$machine" CORTEX_M_CPU="$cpu" EXTRA_CFLAGS="$flags" SLOW_TESTS=yes \
+              GS1_TEST_SYNDICT="$(pwd)/src/c-lib/gs1-syntax-dictionary.txt"
+            echo '::endgroup::'
+
+            make -C src/c-lib clean
+
+            echo "::group::C tests with embedded AI table ($machine $cpu $flags)"
+            make -C src/c-lib -j "$(nproc)" test-cortex-m \
+              CORTEX_M_MACHINE="$machine" CORTEX_M_CPU="$cpu" EXTRA_CFLAGS="$flags" SLOW_TESTS=yes
+            echo '::endgroup::'
+          done
+
   ci-build-options:
 
     runs-on: ubuntu-latest
@@ -1404,6 +1466,7 @@ jobs:
       - ci-32bit
       - ci-arm64
       - ci-lto
+      - ci-cortex-m
       - ci-macos
       - ci-swift
       - ci-scan-build

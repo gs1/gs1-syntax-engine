@@ -30,12 +30,13 @@ mkdir -p "$OBJDIR"
 DEFINES=(-DGS1_LINTER_ERR_STR_EN)
 
 # Mirrors the Makefile's SRCS: every translation unit except the example, the
-# test harnesses and the fuzzers themselves.
+# test harnesses and their support files, and the fuzzers themselves.
 mapfile -t LIB_SRCS < <(
 	{
 		find . -maxdepth 1 -name '*.c' \
 			! -name 'example.c' \
 			! -name 'gs1encoders-test.c' \
+			! -name 'test-*.c' \
 			! -name 'gs1encoders-fuzzer-*.c'
 		find syntax -maxdepth 1 -name '*.c' \
 			! -name 'gs1syntaxdictionary-test.c'
