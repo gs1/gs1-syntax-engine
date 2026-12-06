@@ -43,6 +43,11 @@ int __wrap_main(int argc, char *argv[]) {
 	return __real_main(argc, argv);
 }
 
+// Cores with configurable fault status registers (v7-M and v8-M Mainline)
+#if defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__) || defined(__ARM_ARCH_8M_MAIN__)
+#define HAS_CONFIGURABLE_FAULTS
+#endif
+
 static void reset(void) {
 #ifdef __ARM_FP
 	*(volatile uint32_t *)0xE000ED88 |= UINT32_C(0xF) << 20;	// CPACR: enable the FPU, which is off at reset
@@ -50,9 +55,42 @@ static void reset(void) {
 	_start();				// newlib's crt0: initialises the C runtime, then calls main()
 }
 
-static void fault(void) {
+static void semihost(const uint32_t op, const uint32_t arg) {
+	__asm__ volatile ("mov r0, %0\n\tmov r1, %1\n\tbkpt 0xAB" : : "r" (op), "r" (arg) : "r0", "r1", "memory");
+}
+
+static void fault_hex(volatile char *p, uint32_t v) {	// Byte stores, which no core faults on
+	int i;
+	for (i = 7; i >= 0; i--, v >>= 4)
+		p[i] = "0123456789abcdef"[v & 0xF];
+}
+
+// Report the fault without relying on the C runtime, then stop QEMU with a failure status
+__attribute__((used, noreturn))
+// cppcheck-suppress unusedFunction ; called from the fault handler's assembly
+static void fault_report(const uint32_t *const frame, const uint32_t ipsr) {
+	static char msg[] = "\nFAULT: exception xxxxxxxx at pc xxxxxxxx cfsr xxxxxxxx hfsr xxxxxxxx\n";
+	fault_hex(msg + 18, ipsr & 0x1FF);
+	fault_hex(msg + 33, frame[6]);		// The stacked return address
+#ifdef HAS_CONFIGURABLE_FAULTS
+	fault_hex(msg + 47, *(volatile uint32_t *)0xE000ED28);
+	fault_hex(msg + 61, *(volatile uint32_t *)0xE000ED2C);
+#endif
+	semihost(0x04, (uint32_t)(uintptr_t)msg);	// SYS_WRITE0
 	for (;;)
-		;
+		semihost(0x18, 0x20023);		// SYS_EXIT with ADP_Stopped_RunTimeErrorUnknown
+}
+
+// Pass the exception frame, on the main stack since nothing switches to the process stack
+__attribute__((naked))
+static void fault(void) {
+	__asm__ volatile (
+		"mrs r0, msp\n"
+		"mrs r1, ipsr\n"
+		"ldr r2, =fault_report\n"
+		"bx r2\n"
+		".ltorg\n"
+	);
 }
 
 // The core loads its initial stack pointer and reset handler from address 0

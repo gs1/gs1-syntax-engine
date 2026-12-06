@@ -77,7 +77,9 @@ UNIT_TEST_CFLAGS = -DUNIT_TESTS -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=test-hea
 	$(CORTEX_M_CPU) -mthumb --specs=rdimon.specs -include errno.h -Wno-unused-parameter -Wno-unused-function \
 	$(if $(GS1_TEST_SYNDICT),-DCORTEX_M_SYNDICT_ENV='"GS1_TEST_SYNDICT=$(GS1_TEST_SYNDICT)"')
 TEST_LDFLAGS = -Wl,--section-start=.vectors=0 -Wl,--wrap=main $(BUILD_DIR)/$(CORTEX_M_SRC:.c=.o)
-TEST_RUN = qemu-system-arm -M $(CORTEX_M_MACHINE) -nographic -monitor none -serial none \
+# Bounds a hung run, since each takes seconds; a fault is reported and fails the run
+CORTEX_M_TIMEOUT ?= 300
+TEST_RUN = timeout $(CORTEX_M_TIMEOUT) qemu-system-arm -M $(CORTEX_M_MACHINE) -nographic -monitor none -serial none \
 	-semihosting-config enable=on,target=native,arg=test$(if $(TEST),$(comma)arg=$(TEST)) -kernel
 endif
 

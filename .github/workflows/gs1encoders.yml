@@ -395,6 +395,7 @@ jobs:
   ci-cortex-m:
 
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # A hung QEMU run is also bounded by CORTEX_M_TIMEOUT
 
     steps:
 
