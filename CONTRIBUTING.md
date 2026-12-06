@@ -712,7 +712,8 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
 - Linux CI with gcc (`-fanalyzer`) and clang (ASAN+LSAN+UBSAN, including the integer sanitizer)
 - MemorySanitizer build (clang+MSAN) on Linux
 - Valgrind memcheck on Linux
-- Fuzzing (clang+ASAN+LSAN+UBSAN+libFuzzer): builds the fuzzers, seeds each corpus and runs each fuzzer briefly, failing on any finding
+- Fuzzing (clang+ASAN+LSAN+UBSAN+libFuzzer): builds the fuzzers, seeds each corpus and runs each fuzzer briefly, failing on any finding;
+  then again with a `GS1_ENCODERS_MAX_DATA` that differs from run to run
 - 32-bit Linux CI with gcc and clang (sanitizers), including a brief run of each fuzzer
 - Native arm64 Linux CI (`ubuntu-24.04-arm`, where plain `char` is unsigned) with gcc and clang (sanitizers),
   including the C++ wrapper tests and a brief run of each fuzzer
@@ -721,8 +722,9 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
   cores, and the test suite run under QEMU for M0+, M3, M4 and M7, and for M0+ with `GS1_ENCODERS_MAX_DATA=512`;
   a CPU fault is reported with its address and fails the run, and a hung run is stopped by `CORTEX_M_TIMEOUT`
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
-  and a check that defining both is rejected; the test suite with `GS1_ENCODERS_MAX_DATA` at its supported minimum of 512 and at 95,
-  the lowest value for which the buffer sizing is calculated, and a check that a library build below 512 is rejected
+  and a check that defining both is rejected; the test suite with `GS1_ENCODERS_MAX_DATA` at its supported minimum of 512, at 95,
+  the lowest value for which the buffer sizing is calculated, and at a value that differs from run to run, and a check that a
+  library build below 512 is rejected
 - Windows CI with MSVC (warnings-as-errors, x64 Release), plus the C library and its tests in x64 Debug, Win32 Debug and Win32 Release;
   the test harnesses print debug CRT reports and abort, since a dialog would hang the run
 - macOS CI with clang (ASAN+UBSAN; no LSAN on macOS)

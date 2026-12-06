@@ -238,6 +238,12 @@ jobs:
           make -C src/c-lib -j "$(nproc)" fuzz
           echo '::endgroup::'
 
+          # A GS1_ENCODERS_MAX_DATA that differs from run to run, within the supported range
+          max_data=$(( 512 + GITHUB_RUN_NUMBER * 2654435761 % (8191 - 512 + 1) ))
+          echo "::group::Fuzzers with GS1_ENCODERS_MAX_DATA=$max_data, varying by run (reproduce with: make fuzz EXTRA_CFLAGS=-DGS1_ENCODERS_MAX_DATA=$max_data)"
+          make -C src/c-lib -j "$(nproc)" fuzz EXTRA_CFLAGS=-DGS1_ENCODERS_MAX_DATA=$max_data
+          echo '::endgroup::'
+
   #
   #  32-bit build, where long and size_t are 32 bits wide, so that
   #  arithmetic that only overflows on such platforms is exercised under
@@ -497,9 +503,18 @@ jobs:
           grep -q 'mutually exclusive' both-excluded.log
           echo '::endgroup::'
 
-          # GS1_ENCODERS_MAX_DATA at its supported minimum, and at the lowest value for
-          # which the buffer sizing is calculated, which the unit tests may build
-          for max_data in 512 95; do
+          # GS1_ENCODERS_MAX_DATA at its supported minimum, at the lowest value for which
+          # the buffer sizing is calculated, which the unit tests may build, and at a value
+          # that differs from run to run, alternately below and above 1024 since the tests
+          # that depend on the size switch below it
+          hash=$(( GITHUB_RUN_NUMBER * 2654435761 ))
+          if (( GITHUB_RUN_NUMBER % 2 )); then
+            varying=$(( 95 + hash % (1023 - 95 + 1) ))
+          else
+            varying=$(( 1024 + hash % (8191 - 1024 + 1) ))
+          fi
+          echo "GS1_ENCODERS_MAX_DATA varying by run is $varying (reproduce with: make test EXTRA_CFLAGS=-DGS1_ENCODERS_MAX_DATA=$varying)"
+          for max_data in 512 95 "$varying"; do
             echo "::group::C tests with GS1_ENCODERS_MAX_DATA=$max_data and external Syntax Dictionary (clang+ASAN+LSAN+UBSAN)"
             GS1_TEST_SYNDICT=$(pwd)/src/c-lib/gs1-syntax-dictionary.txt \
               make -C src/c-lib -j "$(nproc)" test \
