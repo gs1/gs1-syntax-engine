@@ -614,7 +614,12 @@ jobs:
           # the check, although it is unreachable through the public API. Skip
           # the private struct so changes reachable only through it are ignored;
           # public types (declared in gs1encoders.h) remain checked.
-          printf '<skip_types>\ngs1_encoder\n</skip_types>\n' > abi-filter.xml
+          #
+          # gs1_lint_err_str is exported from the vendored Syntax Dictionary
+          # linters but is not declared in gs1encoders.h. It grows whenever a
+          # linter error is added, which the checker reports as a change in
+          # the size of global data. Skip it, as it is not public API.
+          printf '<skip_types>\ngs1_encoder\n</skip_types>\n<skip_symbols>\ngs1_lint_err_str\n</skip_symbols>\n' > abi-filter.xml
           abi-compliance-checker -l libgs1encoders \
             -old baseline.dump -new current.dump \
             -filter abi-filter.xml
