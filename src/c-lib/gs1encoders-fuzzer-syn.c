@@ -148,7 +148,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 
 	// Derive configuration from input content without consuming any bytes
 	for (i = 0; i < len; i++)
-		cfg = cfg * 31 + buf[i];
+		cfg = (cfg * 31 + buf[i]) & 0xFFFF;	// Bits 0-15 are used; masking avoids wraparound without changing them
 	gs1_encoder_setPermitUnknownAIs(ctx, cfg & 1);
 	gs1_encoder_setIncludeDataTitlesInHRI(ctx, (cfg >> 1) & 1);
 	gs1_encoder_setValidationEnabled(ctx, gs1_encoder_vREQUISITE_AIS, (cfg >> 2) & 1);
