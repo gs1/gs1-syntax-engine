@@ -851,7 +851,7 @@ no_query_params:
 
 		assert(ai->dlPathOrder != DL_PATH_ORDER_ATTRIBUTE && ai->dlPathOrder < numPathAIs);
 
-		memcpy(pathAIseq[ai->dlPathOrder], ai->aiEntry->ai, ai->aiEntry->ailen + 1);
+		memcpy(pathAIseq[ai->dlPathOrder], ai->aiEntry->ai, (size_t)ai->aiEntry->ailen + 1);
 
 	}
 	if (!isValidDLpathAIseq(ctx, (const char (*)[MAX_AI_LEN+1])pathAIseq, numPathAIs)) {
@@ -910,7 +910,7 @@ no_query_params:
 			for (j = 1; j <= numPathAIs; j++) {
 
 				memcpy(&seq[0], &pathAIseq[0], (size_t)j * sizeof(seq[0]));
-				memcpy(seq[j], ai->aiEntry->ai, ai->aiEntry->ailen + 1);	// Includes NULL
+				memcpy(seq[j], ai->aiEntry->ai, (size_t)ai->aiEntry->ailen + 1);	// Includes NULL
 				memcpy(&seq[j+1], &pathAIseq[j], (size_t)(numPathAIs-j) * sizeof(seq[0]));
 
 				if (getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, numPathAIs + 1) != -1) {
@@ -1074,7 +1074,7 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 
 		assert(ai->aiEntry);
 
-		memcpy(seq[0], ai->aiEntry->ai, ai->aiEntry->ailen + 1);	// Includes NULL
+		memcpy(seq[0], ai->aiEntry->ai, (size_t)ai->aiEntry->ailen + 1);	// Includes NULL
 		if ((ke = getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, 1)) != -1) {
 			keyEntry = ke;
 			key = ctx->dlKeyQualifiers[keyEntry];

@@ -508,7 +508,7 @@ char* gs1_encoder_getAIdataStr(gs1_encoder* const ctx) {
 			memcpy(p, ai->ai, ai->ailen);
 			p += ai->ailen;
 			*p++ = ')';
-			for (j = 0; j < ai->vallen; j++) {
+			for (j = 0; j < (int)ai->vallen; j++) {
 				if (ai->value[j] == '(')	// Escape data "("
 					*p++ = '\\';
 				*p++ = ai->value[j];
