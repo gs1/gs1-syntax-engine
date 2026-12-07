@@ -179,6 +179,9 @@ void test_ai_checkAIlengthByPrefix(void);
 void test_ai_AItableVsPrefixLength(void);
 void test_ai_AItableVsIsFNC1required(void);
 void test_ai_AItableVsLoaderCaps(void);
+#if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
+void test_ai_embeddedVsLoadedTable(void);
+#endif
 void test_ai_parseAIdata(void);
 void test_ai_linters(void);
 void test_ai_errMarkup(void);

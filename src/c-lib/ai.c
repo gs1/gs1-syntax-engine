@@ -1377,6 +1377,80 @@ void test_ai_AItableVsLoaderCaps(void) {
 }
 
 
+#if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
+
+// Render superscripts in ASCII, as build-embedded-ai-table.pl does for titles
+static void asciiTitle(char *out, const char *title) {
+	for (; *title; title++) {
+		if (title[0] == '\xC2' && (title[1] == '\xB2' || title[1] == '\xB3')) {	// UTF-8 "²" or "³"
+			*out++ = '^';
+			*out++ = *++title == '\xB2' ? '2' : '3';
+			continue;
+		}
+		*out++ = *title;
+	}
+	*out = '\0';
+}
+
+// The generated embedded table and the vendored Syntax Dictionary, as loaded, agree
+void test_ai_embeddedVsLoadedTable(void) {
+	struct aiEntry *sd;
+	const struct aiEntry *e, *l;
+	char title[MAX_AI_TITLE_LEN+1];
+	int p, k;
+	FILE *fp;
+
+	gs1_encoder* ctx;
+
+	if ((fp = fopen("gs1-syntax-dictionary.txt", "r")) == NULL)
+		return;		// LCOV_EXCL_LINE: skipped when the Syntax Dictionary is not in the working directory
+	fclose(fp);
+
+	TEST_ASSERT((ctx = gs1_encoder_init_ex(NULL, NULL)) != NULL);
+	assert(ctx);
+
+	TEST_ASSERT((sd = gs1_loadSyntaxDictionary(ctx, "gs1-syntax-dictionary.txt")) != NULL);
+	assert(sd);
+
+	for (e = embedded_ai_table, l = sd; *e->ai && *l->ai; e++, l++) {
+		TEST_CASE(e->ai);
+		TEST_CHECK(strcmp(e->ai, l->ai) == 0);
+		TEST_CHECK(e->ailen == l->ailen);
+		TEST_CHECK(e->fnc1 == l->fnc1);
+		TEST_CHECK(e->dlDataAttr == l->dlDataAttr);
+		TEST_CHECK(strcmp(e->attrs, l->attrs) == 0);
+		assert(strlen(l->title) <= MAX_AI_TITLE_LEN);
+		asciiTitle(title, l->title);
+		TEST_CHECK(strcmp(e->title, title) == 0);
+		for (p = 0; p < MAX_PARTS; p++) {
+			const struct aiComponent *ep = &e->parts[p], *lp = &l->parts[p];
+			TEST_CHECK(ep->cset == lp->cset);
+			TEST_MSG("Component %d", p);
+			if (ep->cset == cset_none || lp->cset == cset_none)
+				break;
+			TEST_CHECK(ep->min == lp->min && ep->max == lp->max && ep->opt == lp->opt);
+			TEST_MSG("Component %d", p);
+			for (k = 0; k < MAX_LINTERS; k++) {
+				TEST_CHECK(ep->linters[k] == lp->linters[k]);
+				TEST_MSG("Component %d, linter %d", p, k);
+				if (!ep->linters[k] || !lp->linters[k])
+					break;
+			}
+		}
+	}
+	TEST_CASE(NULL);
+	TEST_CHECK(*e->ai == '\0' && *l->ai == '\0');
+	TEST_MSG("Tables differ in length");
+
+	gs1_freeSyntaxDictionaryEntries(ctx, sd);
+	GS1_ENCODERS_FREE(sd);
+	gs1_encoder_free(ctx);
+
+}
+
+#endif
+
+
 static void do_test_parseAIdata(gs1_encoder* const ctx, const char* const file, const int line, const gs1_encoder_err_t expect_err, const char* const aiData, const char* const expect) {
 
 	const bool should_succeed = expect_err == gs1_encoder_eNO_ERROR;

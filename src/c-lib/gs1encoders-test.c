@@ -144,6 +144,9 @@ TEST_LIST = {
     { "ai_AItableVsPrefixLength", test_ai_AItableVsPrefixLength },
     { "ai_AItableVsIsFNC1required", test_ai_AItableVsIsFNC1required },
     { "ai_AItableVsLoaderCaps", test_ai_AItableVsLoaderCaps },
+#if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
+    { "ai_embeddedVsLoadedTable", test_ai_embeddedVsLoadedTable },
+#endif
     { "ai_gs1_parseAIdata", test_ai_parseAIdata },
     { "ai_linters", test_ai_linters },
     { "ai_errMarkup", test_ai_errMarkup },
