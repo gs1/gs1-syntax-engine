@@ -797,15 +797,15 @@ jobs:
         run: |
           sudo apt-get -y --no-install-recommends \
             install iwyu
-          find . -name '*.c' -not -path './syntax/*' \
-            -exec bash -c \
-            'iwyu -Xiwyu --error \
+          # xargs fails if any file has findings; the bare-metal startup is checked for its own target
+          find . -name '*.c' -not -path './syntax/*' -not -name test-cortex-m.c -print0 |
+            xargs -0 -n 1 iwyu -Xiwyu --error \
               -DPRNT \
               -DSYMBOLOGY=gs1_encoder_sNONE \
               -DUNIT_TESTS \
               -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=test-heap.h \
-              -DGS1_LINTER_ERR_STR_EN "$1"; \
-              [[ $? = 0 ]] || false' _ {} \;
+              -DGS1_LINTER_ERR_STR_EN
+          iwyu -Xiwyu --error --target=arm-none-eabi -mcpu=cortex-m3 -mthumb test-cortex-m.c
 
       - name: cppcheck
         working-directory: src/c-lib
