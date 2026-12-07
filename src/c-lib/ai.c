@@ -1250,7 +1250,7 @@ void test_ai_rangedAIs(void) {
 		TEST_CHECK(entry->ailen == (lookups[i].ailen != 0 ? lookups[i].ailen : 4));
 		TEST_CHECK(strcmp(entry->title, lookups[i].title) == 0);
 	}
-	TEST_CASE(NULL);
+	TEST_CASE("Processing");
 
 	gs1_encoder_setPermitUnknownAIs(ctx, true);
 	TEST_CHECK((entry = gs1_lookupAIentry(ctx, "3106", 4)) != NULL && strcmp(entry->title, "UNKNOWN") == 0);
@@ -1509,7 +1509,7 @@ void test_ai_embeddedVsLoadedTable(void) {
 			}
 		}
 	}
-	TEST_CASE(NULL);
+	TEST_CASE("Table length");
 	TEST_CHECK(*e->ai == '\0' && *l->ai == '\0');
 	TEST_MSG("Tables differ in length");
 
