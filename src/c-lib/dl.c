@@ -2496,6 +2496,46 @@ void test_dl_keyQualifierLimit(void) {
 
 }
 
+void test_dl_rangedAIs(void) {
+
+	const char* const path = "test-syndict-ranges.txt";
+	gs1_encoder_init_opts_t opts = { .struct_size = sizeof(opts), .syntaxDictionary = path };
+	FILE *fp;
+	gs1_encoder *ctx;
+	const char *uri;
+
+	// Keys, qualifiers and convenience alphas that are not the first AI of their range
+	fp = fopen(path, "wb");
+	TEST_ASSERT(fp != NULL);
+	if (!fp) return;
+	fputs("01         *?  N14,csum,gcppos2  dlpkey       # GTIN\n", fp);
+	fputs("15-17      *?  N6,yymmd0                      # DATE\n", fp);
+	fputs("8017-8018   ?  N18,csum,gcppos2  dlpkey=8019  # GSRN\n", fp);
+	fputs("8019        ?  N..10                          # SRIN\n", fp);
+	fclose(fp);
+	TEST_ASSERT((ctx = gs1_encoder_init_ex(NULL, &opts)) != NULL);
+	remove(path);
+	if (!ctx) return;
+	ctx->permitConvenienceAlphas = true;			// No API so we hack this
+
+	TEST_CHECK(gs1_encoder_setDataStr(ctx, "https://a/8018/123456789012345675/8019/123"));
+	TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), "(8018)123456789012345675(8019)123") == 0);
+	TEST_CHECK(gs1_encoder_setDataStr(ctx, "https://a/gsrn/123456789012345675/srin/123"));
+	TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), "(8018)123456789012345675(8019)123") == 0);
+	TEST_CHECK(gs1_encoder_setDataStr(ctx, "https://a/01/12312312312333?17=201225"));
+	TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), "(01)12312312312333(17)201225") == 0);
+	TEST_CHECK(!gs1_encoder_setDataStr(ctx, "https://a/8018/123456789012345675?8019=123"));
+	TEST_CHECK(ctx->err == gs1_encoder_eAI_SHOULD_BE_IN_PATH_INFO);
+
+	TEST_CHECK(gs1_encoder_setAIdataStr(ctx, "(8018)123456789012345675(8019)123"));
+	TEST_CHECK((uri = gs1_encoder_getDLuri(ctx, "https://a")) != NULL && strcmp(uri, "https://a/8018/123456789012345675/8019/123") == 0);
+	TEST_CHECK(gs1_encoder_setAIdataStr(ctx, "(01)12312312312333(16)201225"));
+	TEST_CHECK((uri = gs1_encoder_getDLuri(ctx, "https://a")) != NULL && strcmp(uri, "https://a/01/12312312312333?16=201225") == 0);
+
+	gs1_encoder_free(ctx);
+
+}
+
 #endif  /* EXCLUDE_SYNTAX_DICTIONARY_LOADER */
 
 

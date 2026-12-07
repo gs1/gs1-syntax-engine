@@ -1307,6 +1307,29 @@ void test_syn_dictionaryOrder(void) {
 	TEST_CHECK(ctx->err == gs1_encoder_eSYNTAX_DICTIONARY_LINE_ERROR);
 	if (sd) { gs1_freeSyntaxDictionaryEntries(ctx, sd); GS1_ENCODERS_FREE(sd); }
 
+	// An AI within a preceding range is a duplicate and must be rejected
+	fp = fopen(path, "wb");
+	TEST_ASSERT(fp != NULL);
+	if (!fp) { gs1_encoder_free(ctx); return; }
+	fputs("3100-3105  N6  # NET WEIGHT\n", fp);
+	fputs("3105       N6  # NET WEIGHT duplicate\n", fp);
+	fclose(fp);
+	sd = gs1_loadSyntaxDictionary(ctx, path);
+	TEST_CHECK(sd == NULL);
+	TEST_CHECK(ctx->err == gs1_encoder_eSYNTAX_DICTIONARY_LINE_ERROR);
+	if (sd) { gs1_freeSyntaxDictionaryEntries(ctx, sd); GS1_ENCODERS_FREE(sd); }
+
+	// An AI immediately following a range must load
+	fp = fopen(path, "wb");
+	TEST_ASSERT(fp != NULL);
+	if (!fp) { gs1_encoder_free(ctx); return; }
+	fputs("3100-3105  N6  # NET WEIGHT\n", fp);
+	fputs("3106       N6  # NEXT\n", fp);
+	fclose(fp);
+	sd = gs1_loadSyntaxDictionary(ctx, path);
+	TEST_CHECK(sd != NULL);
+	if (sd) { gs1_freeSyntaxDictionaryEntries(ctx, sd); GS1_ENCODERS_FREE(sd); }
+
 	// Strictly-ascending AIs (including a non-overlapping range) must load
 	fp = fopen(path, "wb");
 	TEST_ASSERT(fp != NULL);

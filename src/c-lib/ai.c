@@ -1211,6 +1211,68 @@ static void do_test_existsInAIdata(gs1_encoder* const ctx, const char* const fil
 
 }
 
+void test_ai_rangedAIs(void) {
+
+	static const struct {
+		const char *ai;
+		size_t ailen;
+		const char *title;		// NULL if unknown
+	} lookups[] = {
+		{ "3100",       4, "NET WEIGHT (kg)" },	// First AI of range
+		{ "3103",       4, "NET WEIGHT (kg)" },
+		{ "3105",       4, "NET WEIGHT (kg)" },	// Last AI of range
+		{ "3106",       4, NULL              },	// Beyond the range
+		{ "3105123456", 0, "NET WEIGHT (kg)" },	// Prefix lookup
+		{ "3106123456", 0, NULL              },
+		{ "3110",       4, "LENGTH (m)"      },	// First AI of next range
+		{ "3943",       4, "PRCNT OFF"       },
+		{ "3944",       4, NULL              },
+		{ "91",         2, "INTERNAL"        },
+		{ "99",         2, "INTERNAL"        },
+	};
+	gs1_encoder* ctx;
+	const struct aiEntry *entry;
+	char **hri;
+	size_t i;
+
+	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
+	assert(ctx);
+
+	for (i = 0; i < SIZEOF_ARRAY(lookups); i++) {
+		TEST_CASE(lookups[i].ai);
+		entry = gs1_lookupAIentry(ctx, lookups[i].ai, lookups[i].ailen);
+		if (!lookups[i].title) {
+			TEST_CHECK(entry == NULL);
+			continue;
+		}
+		TEST_ASSERT(entry != NULL);
+		assert(entry);
+		TEST_CHECK(entry->ailen == (lookups[i].ailen != 0 ? lookups[i].ailen : 4));
+		TEST_CHECK(strcmp(entry->title, lookups[i].title) == 0);
+	}
+	TEST_CASE(NULL);
+
+	gs1_encoder_setPermitUnknownAIs(ctx, true);
+	TEST_CHECK((entry = gs1_lookupAIentry(ctx, "3106", 4)) != NULL && strcmp(entry->title, "UNKNOWN") == 0);
+	gs1_encoder_setPermitUnknownAIs(ctx, false);
+
+	// AI data, HRI and attributes for an AI within a range
+	TEST_CHECK(gs1_encoder_setAIdataStr(ctx, "(01)12312312312333(3103)000195"));
+	TEST_CHECK(strcmp(gs1_encoder_getDataStr(ctx), "^01123123123123333103000195") == 0);
+	gs1_encoder_setIncludeDataTitlesInHRI(ctx, true);
+	TEST_ASSERT(gs1_encoder_getHRI(ctx, &hri) == 2);
+	TEST_CHECK(strcmp(hri[1], "NET WEIGHT (kg) (3103) 000195") == 0);
+	gs1_encoder_setIncludeDataTitlesInHRI(ctx, false);
+	TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(01)12312312312333(3101)000001(3103)000002"));
+	TEST_CHECK(ctx->err == gs1_encoder_eINVALID_AI_PAIRS);
+	TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(3103)000195"));
+	TEST_CHECK(ctx->err == gs1_encoder_eREQUIRED_AIS_NOT_SATISFIED);
+
+	gs1_encoder_free(ctx);
+
+}
+
+
 void test_ai_existsInAIdata(void) {
 
 	gs1_encoder* ctx;

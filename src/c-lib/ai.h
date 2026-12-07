@@ -189,6 +189,7 @@ void gs1_loadValidationTable(gs1_encoder* ctx);
 #ifdef UNIT_TESTS
 
 void test_ai_lookupAIentry(void);
+void test_ai_rangedAIs(void);
 void test_ai_existsInAIdata(void);
 void test_ai_checkAIlengthByPrefix(void);
 void test_ai_AItableVsPrefixLength(void);

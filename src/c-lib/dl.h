@@ -51,6 +51,7 @@ void test_dl_allocFailures(void);
 void test_dl_embeddedKeyQualifiers(void);
 #endif
 void test_dl_keyQualifierLimit(void);
+void test_dl_rangedAIs(void);
 #endif
 
 #endif

@@ -139,6 +139,7 @@ TEST_LIST = {
      *
      */
     { "ai_lookupAIentry", test_ai_lookupAIentry },
+    { "ai_rangedAIs", test_ai_rangedAIs },
     { "ai_existsInAIdata", test_ai_existsInAIdata },
     { "ai_test_ai_checkAIlengthByPrefix", test_ai_checkAIlengthByPrefix },
     { "ai_AItableVsPrefixLength", test_ai_AItableVsPrefixLength },
@@ -172,6 +173,7 @@ TEST_LIST = {
     { "dl_embeddedKeyQualifiers", test_dl_embeddedKeyQualifiers },
 #endif
     { "dl_keyQualifierLimit", test_dl_keyQualifierLimit },
+    { "dl_rangedAIs", test_dl_rangedAIs },
 #endif
 
 
