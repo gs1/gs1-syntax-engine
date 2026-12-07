@@ -432,6 +432,12 @@ jobs:
               make -C src/c-lib -j "$(nproc)" libstatic \
                 CC=arm-none-eabi-gcc AR=arm-none-eabi-ar EXTRA_CFLAGS="$cpu -mthumb $flags"
               arm-none-eabi-size -t src/c-lib/build/libgs1encoders.a | tail -1
+              # Signed division calls a libgcc routine on cores without a divider, e.g. about 470 B on ARMv6-M
+              if arm-none-eabi-objdump -r src/c-lib/build/libgs1encoders.a |
+                awk '/file format/{f=$1} $2 ~ /^R_ARM_/ && $3 ~ /^__aeabi_idiv(mod)?$/{print f, $3; bad=1} END{exit !bad}'
+              then
+                exit 1
+              fi
               echo '::endgroup::'
             done
           done
