@@ -65,14 +65,24 @@ struct aiComponent {
 };
 
 
+// Marks a char array that need not hold a NUL, e.g. one initialised from "3100" into char[4]
+#if defined(__has_attribute)
+#if __has_attribute(__nonstring__)
+#define __ATTR_NONSTRING __attribute__ ((__nonstring__))
+#endif
+#endif
+#ifndef __ATTR_NONSTRING
+#define __ATTR_NONSTRING
+#endif
+
 struct aiEntry {
-	char ai[MAX_AI_LEN+1];			// AI itself
-	uint8_t ailen;				// Defined to avoid repeated strlen(ai) at runtime
+	char ai[MAX_AI_LEN] __ATTR_NONSTRING;	// AI itself, as ailen digits without a NUL
+	uint8_t ailen;				// Length of ai
 	bool fnc1;				// FNC1 required as a separator
 	uint8_t dlDataAttr;			// Permitted as a GS1 DL URI data attribute
 	const struct aiComponent *parts;	// Format specification components, ending with cset_none; shared by AIs of the same format
-	char* attrs;				// Key-value pair attributes, e.g. req, ex, etc.
-	char* title;				// Data title
+	const char *attrs;			// Key-value pair attributes, e.g. req, ex, etc.
+	const char *title;			// Data title
 };
 
 

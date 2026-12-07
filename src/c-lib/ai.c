@@ -1133,16 +1133,22 @@ void gs1_loadValidationTable(gs1_encoder* const ctx) {
 #include "unittest.h"
 
 
+// Whether an entry's AI, which lacks a NUL, is the given AI
+static bool entryAIis(const struct aiEntry* const entry, const char* const ai) {
+	return entry->ailen == strlen(ai) && memcmp(entry->ai, ai, entry->ailen) == 0;
+}
+
+
 void test_ai_lookupAIentry(void) {
 
 	gs1_encoder* ctx;
 	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
 	assert(ctx);
 
-	TEST_CHECK(strcmp(gs1_lookupAIentry(ctx, "01",     2)->ai, "01") == 0);		// Exact lookup, data following
-	TEST_CHECK(strcmp(gs1_lookupAIentry(ctx, "011234", 2)->ai, "01") == 0);		// Exact lookup, data following
-	TEST_CHECK(strcmp(gs1_lookupAIentry(ctx, "011234", 0)->ai, "01") == 0);		// Prefix lookup, data following
-	TEST_CHECK(strcmp(gs1_lookupAIentry(ctx, "8012",   0)->ai, "8012") == 0);	// Prefix lookup, data following
+	TEST_CHECK(entryAIis(gs1_lookupAIentry(ctx, "01",     2), "01"));		// Exact lookup, data following
+	TEST_CHECK(entryAIis(gs1_lookupAIentry(ctx, "011234", 2), "01"));		// Exact lookup, data following
+	TEST_CHECK(entryAIis(gs1_lookupAIentry(ctx, "011234", 0), "01"));		// Prefix lookup, data following
+	TEST_CHECK(entryAIis(gs1_lookupAIentry(ctx, "8012",   0), "8012"));	// Prefix lookup, data following
 
 	TEST_CHECK(gs1_lookupAIentry(ctx, "2345XX", 4) == NULL);			// No such AI (2345)
 	TEST_CHECK(gs1_lookupAIentry(ctx, "234XXX", 3) == NULL);			// No such AI (234)
@@ -1151,11 +1157,11 @@ void test_ai_lookupAIentry(void) {
 	TEST_CHECK(gs1_lookupAIentry(ctx, "XXXXXX", 0) == NULL);			// No matching prefix
 	TEST_CHECK(gs1_lookupAIentry(ctx, "234567", 0) == NULL);			// No matching prefix
 
-	TEST_CHECK(strcmp(gs1_lookupAIentry(ctx, "235XXX", 0)->ai, "235") == 0);	// Matching prefix
+	TEST_CHECK(entryAIis(gs1_lookupAIentry(ctx, "235XXX", 0), "235"));	// Matching prefix
 	TEST_CHECK(gs1_lookupAIentry(ctx, "235XXX", 2) == NULL);			// No such AI (23), even though data starts 235
 	TEST_CHECK(gs1_lookupAIentry(ctx, "235XXX", 1) == NULL);			// No such AI (2), even though data starts 235
 
-	TEST_CHECK(strcmp(gs1_lookupAIentry(ctx, "37123", 2)->ai, "37") == 0);		// Exact lookup
+	TEST_CHECK(entryAIis(gs1_lookupAIentry(ctx, "37123", 2), "37"));		// Exact lookup
 	TEST_CHECK(gs1_lookupAIentry(ctx, "37123", 3) == NULL);				// No such AI (371), even though there is AI (37)
 	TEST_CHECK(gs1_lookupAIentry(ctx, "37123", 1) == NULL);				// No such AI (3), even though there is AI (37)
 
@@ -1199,8 +1205,8 @@ static void do_test_existsInAIdata(gs1_encoder* const ctx, const char* const fil
 
 	if (expect != NULL) {
 		TEST_ASSERT(match != NULL);
-		TEST_CHECK(strcmp(match->aiEntry->ai, expect) == 0);
-		TEST_MSG("Expected to match '%s' but got '%s'", expect, match->aiEntry->ai);
+		TEST_CHECK(entryAIis(match->aiEntry, expect));
+		TEST_MSG("Expected to match '%s' but got '%.*s'", expect, (int)match->aiEntry->ailen, match->aiEntry->ai);
 	}
 
 }
@@ -1331,7 +1337,7 @@ void test_ai_AItableVsPrefixLength(void) {
 	assert(ctx);
 
 	for (entry = ctx->aiTable; *entry->ai; entry++) {
-		TEST_CASE(entry->ai);
+		TEST_CASE_("%.*s", (int)entry->ailen, entry->ai);
 		TEST_CHECK(entry->ailen == aiLengthByPrefix(ctx, entry->ai));
 		TEST_MSG("Expected %d; Got %d", aiLengthByPrefix(ctx, entry->ai), entry->ailen);
 	}
@@ -1348,7 +1354,7 @@ void test_ai_AItableVsIsFNC1required(void) {
 	assert(ctx);
 
 	for (entry = ctx->aiTable; *entry->ai; entry++) {
-		TEST_CASE(entry->ai);
+		TEST_CASE_("%.*s", (int)entry->ailen, entry->ai);
 		TEST_CHECK(entry->fnc1 == (valLengthByPrefix(entry->ai) == 0));
 		TEST_MSG("Prefix list: %d; AI table: %d", (valLengthByPrefix(entry->ai) == 0), entry->fnc1);
 	}
@@ -1367,7 +1373,7 @@ void test_ai_AItableVsLoaderCaps(void) {
 	assert(ctx);
 
 	for (entry = ctx->aiTable; *entry->ai; entry++) {
-		TEST_CASE(entry->ai);
+		TEST_CASE_("%.*s", (int)entry->ailen, entry->ai);
 		TEST_CHECK(aiEntryMaxLength(entry) <= MAX_AI_VALUE_LEN);
 		TEST_MSG("Max value length %zu exceeds MAX_AI_VALUE_LEN", aiEntryMaxLength(entry));
 		TEST_CHECK(strlen(entry->title) <= MAX_AI_TITLE_LEN);
@@ -1417,9 +1423,8 @@ void test_ai_embeddedVsLoadedTable(void) {
 	assert(sd);
 
 	for (e = embedded_ai_table, l = sd; *e->ai && *l->ai; e++, l++) {
-		TEST_CASE(e->ai);
-		TEST_CHECK(strcmp(e->ai, l->ai) == 0);
-		TEST_CHECK(e->ailen == l->ailen);
+		TEST_CASE_("%.*s", (int)e->ailen, e->ai);
+		TEST_CHECK(e->ailen == l->ailen && memcmp(e->ai, l->ai, e->ailen) == 0);
 		TEST_CHECK(e->fnc1 == l->fnc1);
 		TEST_CHECK(e->dlDataAttr == l->dlDataAttr);
 		TEST_CHECK(strcmp(e->attrs, l->attrs) == 0);

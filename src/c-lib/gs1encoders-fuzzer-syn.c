@@ -113,34 +113,34 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 		int p;
 
 		if (e->ailen < MIN_AI_LEN || e->ailen > MAX_AI_LEN) {
-			fprintf(stderr, "\nailen=%d out of range for AI '%s'\n", e->ailen, e->ai);
+			fprintf(stderr, "\nailen=%d out of range for AI '%.*s'\n", e->ailen, MAX_AI_LEN, e->ai);
 			__builtin_trap();
 		}
 
-		if (strlen(e->ai) != e->ailen) {
-			fprintf(stderr, "\nstrlen(ai)=%zu != ailen=%d for AI '%s'\n",
-				strlen(e->ai), e->ailen, e->ai);
+		if (!gs1_allDigits((const uint8_t*)e->ai, e->ailen)) {
+			fprintf(stderr, "\nNon-digit within ailen=%d for AI '%.*s'\n",
+				e->ailen, e->ailen, e->ai);
 			__builtin_trap();
 		}
 
 		for (p = 0; p < MAX_PARTS && e->parts[p].cset != cset_none; p++) {
 
 			if (e->parts[p].min > e->parts[p].max) {
-				fprintf(stderr, "\nmin=%d > max=%d in part %d of AI '%s'\n",
-					e->parts[p].min, e->parts[p].max, p, e->ai);
+				fprintf(stderr, "\nmin=%d > max=%d in part %d of AI '%.*s'\n",
+					e->parts[p].min, e->parts[p].max, p, e->ailen, e->ai);
 				__builtin_trap();
 			}
 
 			if (e->parts[p].cset > cset_Z) {
-				fprintf(stderr, "\ncset=%d invalid in part %d of AI '%s'\n",
-					e->parts[p].cset, p, e->ai);
+				fprintf(stderr, "\ncset=%d invalid in part %d of AI '%.*s'\n",
+					e->parts[p].cset, p, e->ailen, e->ai);
 				__builtin_trap();
 			}
 
 		}
 
 		if (p >= MAX_PARTS) {
-			fprintf(stderr, "\n%d parts exceeds MAX_PARTS for AI '%s'\n", p, e->ai);
+			fprintf(stderr, "\n%d parts exceeds MAX_PARTS for AI '%.*s'\n", p, e->ailen, e->ai);
 			__builtin_trap();
 		}
 

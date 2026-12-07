@@ -180,7 +180,7 @@ static const struct aiEntry* aiEntryFromAlpha(const gs1_encoder* const ctx, cons
  *  array of space-separated AI sequences which we can efficiently search.
  *
  */
-static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualifiers, size_t* const pos, size_t* const cap, const char* const key, const char* const qualifiers, size_t qualifiers_len) {
+static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualifiers, size_t* const pos, size_t* const cap, const char* const key, const size_t key_len, const char* const qualifiers, size_t qualifiers_len) {
 
 	int i, j, num;
 	size_t req;
@@ -231,9 +231,11 @@ static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualif
 	 *  key-qualifier sequence
 	 *
 	 */
-	*addedQualifiers = gs1_strdup_alloc(key);
+	*addedQualifiers = GS1_ENCODERS_MALLOC(key_len + 1);
 	if (!*addedQualifiers)
 		return false;
+	memcpy(*addedQualifiers, key, key_len);
+	(*addedQualifiers)[key_len] = '\0';
 	(*pos)++;
 
 	tok = (gs1_tok_t) { .len = qualifiers_len };
@@ -301,7 +303,7 @@ bool gs1_populateDLkeyQualifiers(gs1_encoder* const ctx) {
 			if (tok.len == 6 && strncmp(tok.ptr, "dlpkey", 6) == 0) {
 
 				if (!addDLkeyQualifiers(ctx, &dlKeyQualifiers,
-							&pos, &cap, ctx->aiTable[i].ai, "", 0))
+							&pos, &cap, ctx->aiTable[i].ai, ctx->aiTable[i].ailen, "", 0))
 					goto fail;
 
 			} else if (tok.len > 7 && strncmp(tok.ptr, "dlpkey=", 7) == 0) {
@@ -313,7 +315,7 @@ bool gs1_populateDLkeyQualifiers(gs1_encoder* const ctx) {
 				for (more2 = gs1_tokenise(tok.ptr + 7, '|', &tok2); more2; more2 = gs1_tokenise(NULL, '|', &tok2)) {
 
 					if (!addDLkeyQualifiers(ctx, &dlKeyQualifiers,
-							&pos, &cap, ctx->aiTable[i].ai, tok2.ptr, tok2.len))
+							&pos, &cap, ctx->aiTable[i].ai, ctx->aiTable[i].ailen, tok2.ptr, tok2.len))
 						goto fail;
 
 				}
@@ -421,10 +423,15 @@ static inline bool isValidDLpathAIseq(const gs1_encoder* const ctx, const char (
 	return getDLpathAIseqEntry(ctx, ais, len) != -1;
 }
 
+// Copy an AI table entry's AI, which lacks a NUL, into an element of an AI sequence
+static inline void copyEntryAI(char* const dst, const struct aiEntry* const entry) {
+	memcpy(dst, entry->ai, entry->ailen);
+	dst[entry->ailen] = '\0';
+}
+
 static inline bool isDLpkey(const gs1_encoder* const ctx, const struct aiEntry* const entry) {
-	char seq[1][MAX_AI_LEN+1] = {{0}};
-	memcpy(seq[0], entry->ai, entry->ailen);
-	seq[0][entry->ailen] = '\0';
+	char seq[1][MAX_AI_LEN+1];
+	copyEntryAI(seq[0], entry);
 	return getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, 1) != -1;
 }
 
@@ -580,7 +587,7 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 	}
 
 	// Legacy handling of AI (01) to pad up to a GTIN-14, when feature enabled
-	if (ctx->permitZeroSuppressedGTINinDLuris && strcmp(entry->ai, "01") == 0 &&
+	if (ctx->permitZeroSuppressedGTINinDLuris && entry->ailen == 2 && memcmp(entry->ai, "01", 2) == 0 &&
 	    (vallen == 13 || vallen == 12 || vallen == 8)) {
 		char *v = dataStr + *dataStr_len;
 		// LCOV_EXCL_START: unreachable for MAX_DATA >= 33: no URI that long extracts to more than its length, even expanding two GTINs before duplicates are rejected; defence in depth for the unguarded 14-byte write below
@@ -858,7 +865,7 @@ no_query_params:
 
 		assert(ai->dlPathOrder != DL_PATH_ORDER_ATTRIBUTE && ai->dlPathOrder < numPathAIs);
 
-		memcpy(pathAIseq[ai->dlPathOrder], ai->aiEntry->ai, (size_t)ai->aiEntry->ailen + 1);
+		copyEntryAI(pathAIseq[ai->dlPathOrder], ai->aiEntry);
 
 	}
 	if (!isValidDLpathAIseq(ctx, (const char (*)[MAX_AI_LEN+1])pathAIseq, numPathAIs)) {
@@ -917,7 +924,7 @@ no_query_params:
 			for (j = 1; j <= numPathAIs; j++) {
 
 				memcpy(&seq[0], &pathAIseq[0], (size_t)j * sizeof(seq[0]));
-				memcpy(seq[j], ai->aiEntry->ai, (size_t)ai->aiEntry->ailen + 1);	// Includes NULL
+				copyEntryAI(seq[j], ai->aiEntry);
 				memcpy(&seq[j+1], &pathAIseq[j], (size_t)(numPathAIs-j) * sizeof(seq[0]));
 
 				if (getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, numPathAIs + 1) != -1) {
@@ -1081,7 +1088,7 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 
 		assert(ai->aiEntry);
 
-		memcpy(seq[0], ai->aiEntry->ai, (size_t)ai->aiEntry->ailen + 1);	// Includes NULL
+		copyEntryAI(seq[0], ai->aiEntry);
 		if ((ke = getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, 1)) != -1) {
 			keyEntry = ke;
 			key = ctx->dlKeyQualifiers[keyEntry];
@@ -2380,7 +2387,7 @@ void test_dl_allocFailures(void) {
 	/*
 	 *  Allocation sequence for gs1_populateDLkeyQualifiers:
 	 *    1: dlKeyQualifiers initial malloc
-	 *    2: first gs1_strdup_alloc for key
+	 *    2: first malloc for key
 	 *    3: first q_new malloc for qualifier combo
 	 *    ...
 	 *
@@ -2398,7 +2405,7 @@ void test_dl_allocFailures(void) {
 
 	/*
 	 *  Allocs 2..5: exercise progressively later allocation failures
-	 *  in addDLkeyQualifiers (realloc, gs1_strdup_alloc, qualifier
+	 *  in addDLkeyQualifiers (realloc, key malloc, qualifier
 	 *  combo malloc)
 	 *
 	 */

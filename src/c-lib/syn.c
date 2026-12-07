@@ -167,6 +167,20 @@ static bool validAttrAIrefs(const char* val, const char* seps) {
 	}
 }
 
+// A loaded entry owns its strings, which are const only so that the embedded table can be
+static void freeEntryStrings(struct aiEntry* const entry) {
+	GS1_ENCODERS_FREE((void*)entry->attrs);
+	entry->attrs = NULL;
+	GS1_ENCODERS_FREE((void*)entry->title);
+	entry->title = NULL;
+}
+
+// Lexically compare the AIs of two entries; an AI precedes any longer AI that it prefixes
+static int compareEntryAIs(const struct aiEntry* const a, const struct aiEntry* const b) {
+	const int cmp = memcmp(a->ai, b->ai, a->ailen < b->ailen ? a->ailen : b->ailen);
+	return cmp != 0 ? cmp : a->ailen - b->ailen;
+}
+
 static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct aiComponent (* const partsStore)[MAX_PARTS], struct aiEntry** const entry, const uint16_t cap) {
 
 	struct aiComponent* const parts = partsStore[*entry - sd];	// The entry's own components
@@ -222,7 +236,6 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 			error(AI_RANGE_END_MUST_EXCEED_RANGE_START);
 
 		memcpy((*entry)->ai, token, len/2);
-		(*entry)->ai[len/2] = '\0';
 		(*entry)->ailen = (uint8_t)len/2;
 
 		rangeEnd = *(token + len-1);
@@ -237,7 +250,6 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 			error(AI_MUST_BE_NUMERIC);
 
 		memcpy((*entry)->ai, token, len);
-		(*entry)->ai[len] = '\0';
 		(*entry)->ailen = (uint8_t)len;
 
 		rangeEnd = *(token + len-1);
@@ -246,7 +258,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 
 	// The Syntax Dictionary is sorted, so each AI must lexically exceed its
 	// predecessor; this also rejects duplicates and underpins the binary search
-	if (*entry != sd && strcmp((*entry)->ai, (*entry)[-1].ai) <= 0)
+	if (*entry != sd && compareEntryAIs(*entry, &(*entry)[-1]) <= 0)
 		error(AIS_MUST_BE_IN_ASCENDING_ORDER);
 
 	token = gs1_strtok_r(NULL, " \t", &saveptr);
@@ -429,10 +441,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 
 fail:
 	*(*entry)->ai = '\0';
-	GS1_ENCODERS_FREE((*entry)->title);
-	(*entry)->title = NULL;
-	GS1_ENCODERS_FREE((*entry)->attrs);
-	(*entry)->attrs = NULL;
+	freeEntryStrings(*entry);
 	return -1;
 
 }
@@ -515,10 +524,7 @@ void gs1_freeSyntaxDictionaryEntries(const gs1_encoder* const ctx, struct aiEntr
 
 	while (*sd->ai) {
 		*sd->ai = '\0';
-		GS1_ENCODERS_FREE(sd->attrs);
-		sd->attrs = NULL;
-		GS1_ENCODERS_FREE(sd->title);
-		sd->title = NULL;
+		freeEntryStrings(sd);
 		sd++;
 	}
 
@@ -585,7 +591,7 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 	 *
 	 */
 	for (i = 0; i < (size_t)expectOut && i < (size_t)numOut; i++) {
-		TEST_CHECK(strcmp(out[i].ai, expectedAIentries[i].ai) == 0);
+		TEST_CHECK(out[i].ailen == expectedAIentries[i].ailen && memcmp(out[i].ai, expectedAIentries[i].ai, out[i].ailen) == 0);
 		TEST_CHECK(out[i].fnc1 == expectedAIentries[i].fnc1);
 		TEST_CHECK(out[i].dlDataAttr == expectedAIentries[i].dlDataAttr);
 		assert(out[i].parts && expectedAIentries[i].parts);	// Set for every parsed and expected entry
