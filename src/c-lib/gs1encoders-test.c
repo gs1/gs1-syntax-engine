@@ -81,6 +81,7 @@ TEST_LIST = {
      */
     { "api_getVersion", test_api_getVersion },
     { "api_strtok_r", test_api_strtok_r },
+    { "api_insertionSort", test_api_insertionSort },
     { "api_instanceSize", test_api_instanceSize },
     { "api_init", test_api_init },
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
@@ -141,6 +142,7 @@ TEST_LIST = {
      */
     { "ai_lookupAIentry", test_ai_lookupAIentry },
     { "ai_rangedAIs", test_ai_rangedAIs },
+    { "ai_sortAIs", test_ai_sortAIs },
     { "ai_existsInAIdata", test_ai_existsInAIdata },
     { "ai_test_ai_checkAIlengthByPrefix", test_ai_checkAIlengthByPrefix },
     { "ai_AItableVsPrefixLength", test_ai_AItableVsPrefixLength },

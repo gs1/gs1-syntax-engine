@@ -22,7 +22,7 @@
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdlib.h>
+#include <stdlib.h>					// IWYU pragma: keep
 #include <stdio.h>
 #include <string.h>
 
@@ -340,7 +340,7 @@ bool gs1_populateDLkeyQualifiers(gs1_encoder* const ctx) {
 	 *  Sort the entries so that we can lookup using a binary search
 	 *
 	 */
-	qsort(dlKeyQualifiers, pos, sizeof(dlKeyQualifiers[0]), q_cmp);
+	gs1_insertionSort(dlKeyQualifiers, pos, sizeof(dlKeyQualifiers[0]), q_cmp);
 
 	ctx->dlKeyQualifiersOwned = dlKeyQualifiers;
 	ctx->dlKeyQualifiers = (const char *const *)dlKeyQualifiers;	// C has no implicit conversion that adds const at both levels

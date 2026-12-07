@@ -928,6 +928,31 @@ __ATTR_PURE ptrdiff_t gs1_binarySearch(const void* const needle, const void* con
 }
 
 
+/*
+ *  Stable sort with the interface of qsort, for the short arrays of pointers
+ *  that we sort: smaller than the C library's qsort, and faster for few elements
+ *
+ */
+void gs1_insertionSort(void* const base, const size_t nmemb, const size_t size, int (* const compar)(const void* a, const void* b)) {
+
+	unsigned char* const b = (unsigned char*)base;
+	unsigned char tmp[sizeof(void*)];
+	size_t i, j;
+
+	assert(size <= sizeof(tmp));
+
+	for (i = 1; i < nmemb; i++) {
+		for (j = i; j > 0 && compar(b + (j-1) * size, b + i * size) > 0; j--);
+		if (j == i)		// Already in place
+			continue;
+		memcpy(tmp, b + i * size, size);
+		memmove(b + (j+1) * size, b + j * size, (i-j) * size);
+		memcpy(b + j * size, tmp, size);
+	}
+
+}
+
+
 #ifdef UNIT_TESTS
 
 #define TEST_NO_MAIN
@@ -951,6 +976,34 @@ static gs1_encoder static_buf;		// Caller-provided storage must be aligned as fo
 // MAX_DATA, which is longer by "(" for each of up to 9 AIs then "|(10)A"
 char bigbuffer[GS1_ENCODERS_MAX_OF(MAX_DATA + 9 + 7, 6 * (MAX_AIS + 1) + 2)];
 
+
+static int compareTens(const void* const a, const void* const b) {
+	return *(const int*)a / 10 - *(const int*)b / 10;
+}
+
+void test_api_insertionSort(void) {
+
+	static const struct {
+		int in[8];
+		int out[8];
+		size_t n;
+	} tests[] = {
+		{ { 0 },                              { 0 },                              0 },
+		{ { 42 },                             { 42 },                             1 },
+		{ { 70, 60, 50, 40, 30, 20, 10, 0 },  { 0, 10, 20, 30, 40, 50, 60, 70 },  8 },
+		{ { 31, 10, 32, 11, 33, 0, 12, 34 },  { 0, 10, 11, 12, 31, 32, 33, 34 },  8 },	// Stable among equal tens
+	};
+	size_t i;
+	int a[8];
+
+	for (i = 0; i < SIZEOF_ARRAY(tests); i++) {
+		TEST_CASE_("Case %d", (int)i);
+		memcpy(a, tests[i].in, sizeof(a));
+		gs1_insertionSort(a, tests[i].n, sizeof(a[0]), compareTens);
+		TEST_CHECK(memcmp(a, tests[i].out, tests[i].n * sizeof(a[0])) == 0);
+	}
+
+}
 
 void test_api_getVersion(void) {
 	const char *version = gs1_encoder_getVersion();

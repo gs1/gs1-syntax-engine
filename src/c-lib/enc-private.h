@@ -429,11 +429,14 @@ ptrdiff_t gs1_binarySearch(const void* needle, const void* haystack, const size_
 			 int (*compare)(const void* key, const void* element, const size_t index),
 			 bool (*validate)(const void* key, const void* element, const size_t index));
 
+void gs1_insertionSort(void* base, size_t nmemb, size_t size, int (*compar)(const void* a, const void* b));
+
 
 #ifdef UNIT_TESTS
 
 void test_api_getVersion(void);
 void test_api_strtok_r(void);
+void test_api_insertionSort(void);
 void test_api_instanceSize(void);
 void test_api_init(void);
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE

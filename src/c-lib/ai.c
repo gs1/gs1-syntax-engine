@@ -21,7 +21,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdlib.h>
+#include <stdlib.h>					// IWYU pragma: keep
 #include <stdio.h>
 #include <string.h>
 
@@ -466,7 +466,7 @@ static inline __ATTR_PURE bool validateAIdataTemplate(const void* const needle, 
  *  Comparing only the left operand's ailen is a consistent ordering because
  *  AIs are prefix-free: no AI is a prefix of another, including vivified
  *  unknown AIs whose length is fixed by their two-digit prefix. A prefix pair
- *  of differing lengths would make this asymmetric and break qsort.
+ *  of differing lengths would make this asymmetric and break the sort.
  *
  */
 static inline __ATTR_PURE int compareAIPointers(const void* const a, const void* const b) {
@@ -547,7 +547,7 @@ void gs1_sortAIs(gs1_encoder* const ctx) {
 
 	ctx->numSortedAIs = j;
 
-	qsort(ctx->sortedAIs, (size_t)ctx->numSortedAIs, sizeof(struct aiValue *), compareAIPointers);
+	gs1_insertionSort(ctx->sortedAIs, (size_t)ctx->numSortedAIs, sizeof(ctx->sortedAIs[0]), compareAIPointers);
 
 }
 
@@ -1299,6 +1299,40 @@ void test_ai_rangedAIs(void) {
 	TEST_CHECK(ctx->err == gs1_encoder_eINVALID_AI_PAIRS);
 	TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(3103)000195"));
 	TEST_CHECK(ctx->err == gs1_encoder_eREQUIRED_AIS_NOT_SATISFIED);
+
+	gs1_encoder_free(ctx);
+
+}
+
+
+void test_ai_sortAIs(void) {
+
+	static const char* const tests[] = {
+		"(01)12345678901231",
+		"(8020)ABC(400)PO(3103)000123(253)9501101020016(21)SER(17)251231(10)LOT(01)12345678901231(00)123456789012345675",
+		"(91)A(10)LOT(91)A(01)12345678901231(10)LOT(7003)2512312359(01)12345678901231",
+	};
+	gs1_encoder* ctx;
+	char out[256];
+	size_t i;
+	int k;
+
+	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
+	assert(ctx);
+
+	for (i = 0; i < SIZEOF_ARRAY(tests); i++) {
+		TEST_CASE(tests[i]);
+		ctx->numAIs = 0;
+		ctx->numSortedAIs = 0;
+		TEST_ASSERT(gs1_parseAIdata(ctx, tests[i], out, sizeof(out)-1));
+		gs1_sortAIs(ctx);
+		TEST_CHECK(ctx->numSortedAIs == ctx->numAIs);
+		for (k = 1; k < ctx->numSortedAIs; k++) {
+			const struct aiValue* const a = ctx->sortedAIs[k-1], * const b = ctx->sortedAIs[k];
+			TEST_CHECK(memcmp(a->ai, b->ai, a->ailen < b->ailen ? a->ailen : b->ailen) <= 0);
+			TEST_MSG("(%.*s) precedes (%.*s)", a->ailen, a->ai, b->ailen, b->ai);
+		}
+	}
 
 	gs1_encoder_free(ctx);
 

@@ -407,11 +407,12 @@ Translations use conditional include files selected at compile time:
 
 Reusable utilities in `enc-private.h`:
 
-| Function           | Purpose                                                    |
-|--------------------|------------------------------------------------------------|
-| `gs1_binarySearch` | Binary search with compare and optional validate callbacks |
-| `gs1_tokenise`     | In-place tokenization without allocation                   |
-| `gs1_allDigits`    | Check if buffer contains only digits                       |
+| Function            | Purpose                                                     |
+|---------------------|-------------------------------------------------------------|
+| `gs1_binarySearch`  | Binary search with compare and optional validate callbacks  |
+| `gs1_insertionSort` | Stable sort with the interface of `qsort`, for short arrays |
+| `gs1_tokenise`      | In-place tokenization without allocation                    |
+| `gs1_allDigits`     | Check if buffer contains only digits                        |
 
 **Binary search with validation**: `gs1_binarySearch` takes two function pointers:
 
