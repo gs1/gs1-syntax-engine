@@ -54,9 +54,9 @@ The C library is suitable for embedded environments:
   * **Embedded environment ready:** Needs no operating system, file system,
     threads or console. With the Syntax Dictionary loader compiled out it
     requires only a minimal C library, such as newlib. It is written in ISO C99
-    (requiring an `int` of at least 32 bits) and regularly tested on Cortex-M0+,
-    M3, M4 and M7 cores, including where plain `char` is unsigned and enums are
-    short.
+    (requiring an `int` of at least 32 bits) and regularly tested on Cortex-M3,
+    M4 and M7 cores, and as Cortex-M0+ code on a Cortex-M3, including
+    where plain `char` is unsigned and enums are short.
   * **No heap required:** When the caller provides the context storage,
     aligned as storage from `malloc()` is, and the embedded AI table is used,
     the library makes no heap allocations at all. Otherwise, no heap allocation

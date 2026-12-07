@@ -737,7 +737,8 @@ GitHub Actions workflow (`.github/workflows/gs1encoders.yml`) runs:
   including the C++ wrapper tests and a brief run of each fuzzer
 - `-O3` with link-time optimisation on Linux, with gcc and clang, each both as a release build (`-DNDEBUG`) and under UBSan
 - Bare-metal Cortex-M (`arm-none-eabi-gcc`, where plain `char` is unsigned and enums are short): the library for M0+, M4, M7 and M33
-  cores, and the test suite run under QEMU for M0+, M3, M4 and M7, and for M0+ with `GS1_ENCODERS_MAX_DATA=512`;
+  cores, and the test suite run under QEMU for M0+, M3, M4 and M7, and for M0+ with `GS1_ENCODERS_MAX_DATA=512`,
+  the M0+ code running on an M3 since QEMU has no M0+ machine large enough, so unaligned accesses are not faulted as on an M0+;
   a CPU fault is reported with its address and fails the run, and a hung run is stopped by `CORTEX_M_TIMEOUT`
 - Compile-time configuration macros: the test suite with each of `EXCLUDE_SYNTAX_DICTIONARY_LOADER` and `EXCLUDE_EMBEDDED_AI_TABLE`,
   and a check that defining both is rejected; the test suite with `GS1_ENCODERS_MAX_DATA` at its supported minimum of 512, at 95,

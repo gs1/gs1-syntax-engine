@@ -436,7 +436,7 @@ jobs:
             done
           done
 
-          # The unit tests on QEMU's MPS2 boards; ARMv6-M code also runs on the Cortex-M3
+          # The unit tests on QEMU's MPS2 boards; ARMv6-M code also runs on the Cortex-M3, which unlike an M0+ tolerates unaligned accesses
           for cfg in \
             'mps2-an385|-mcpu=cortex-m0plus|-Os -DNDEBUG' \
             'mps2-an385|-mcpu=cortex-m3|' \
