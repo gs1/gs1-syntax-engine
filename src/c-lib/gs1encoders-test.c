@@ -100,6 +100,7 @@ TEST_LIST = {
     { "api_getters", test_api_getters },
     { "api_dataStr", test_api_dataStr },
     { "api_getAIdataStr", test_api_getAIdataStr },
+    { "api_setAIdataStrConstInput", test_api_setAIdataStrConstInput },
     { "api_getScanData", test_api_getScanData },
     { "api_setScanData", test_api_setScanData },
     { "api_getHRI", test_api_getHRI },

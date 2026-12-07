@@ -729,9 +729,10 @@ bool gs1_appendAIvalue(gs1_encoder* const ctx, const aiValueKind_t kind, const s
  * Convert bracketed AI syntax data to regular AI data string with ^ = FNC1
  *
  */
-bool gs1_parseAIdata(gs1_encoder* const ctx, const char* const aiData, char* const dataStr, const size_t dataStrCap) {
+bool gs1_parseAIdata(gs1_encoder* const ctx, const char* const aiData, const size_t aiDataLen, char* const dataStr, const size_t dataStrCap) {
 
 	const char *p = aiData;
+	const char* const end = aiData + aiDataLen;
 	bool fnc1req = true;
 	size_t dataStr_len = 0;
 	size_t outval_len;
@@ -745,16 +746,16 @@ bool gs1_parseAIdata(gs1_encoder* const ctx, const char* const aiData, char* con
 	ctx->linterErr = GS1_LINTER_OK;
 	*ctx->linterErrMarkup = '\0';
 
-	DEBUG_PRINT("\nParsing AI data: %s\n", p);
+	DEBUG_PRINT("\nParsing AI data: %.*s\n", (int)aiDataLen, p);
 
-	while (*p) {
+	while (p < end) {
 
 		const struct aiEntry *entry;
 		const char *outai, *outval, *r, *ai;
 		size_t ailen;
 
 		if (*p++ != '(') goto fail; 			// Expect start of AI
-		if (!(r = strchr(p, ')'))) goto fail;		// Find end of AI
+		if (!(r = memchr(p, ')', (size_t)(end - p)))) goto fail;	// Find end of AI
 		ailen = (size_t)(r-p);
 		entry = gs1_lookupAIentry(ctx, p, ailen);
 		if (entry == NULL) {
@@ -769,16 +770,16 @@ bool gs1_parseAIdata(gs1_encoder* const ctx, const char* const aiData, char* con
 		writeDataStr(p, ailen, &dataStr_len);		// Might be an "unknown AI"
 		fnc1req = entry->fnc1;				// Record whether FNC1 required before next AI
 
-		if (!*++r) goto fail;				// Advance to start of AI value and fail if at end
+		if (++r == end) goto fail;			// Advance to start of AI value and fail if at end
 
 		outval = dataStr + dataStr_len;			// Record the current start of the output value
 
 again:
 
 		p = r;
-		while (*p && *p != '(') p++;			// Next AI or end if no more AIs
+		while (p < end && *p != '(') p++;		// Next AI or end if no more AIs
 
-		if (*p != '\0' && *(p-1) == '\\') {			// This bracket is an escaped data character
+		if (p < end && *(p-1) == '\\') {			// This bracket is an escaped data character
 			writeDataStr(r, (size_t)(p-r-1), &dataStr_len);	// Write up to the escape character
 			writeDataStr("(", 1, &dataStr_len);		// Write the data bracket
 			r = p+1;					// And keep going
@@ -1325,7 +1326,7 @@ void test_ai_sortAIs(void) {
 		TEST_CASE(tests[i]);
 		ctx->numAIs = 0;
 		ctx->numSortedAIs = 0;
-		TEST_ASSERT(gs1_parseAIdata(ctx, tests[i], out, sizeof(out)-1));
+		TEST_ASSERT(gs1_parseAIdata(ctx, tests[i], strlen(tests[i]), out, sizeof(out)-1));
 		gs1_sortAIs(ctx);
 		TEST_CHECK(ctx->numSortedAIs == ctx->numAIs);
 		for (k = 1; k < ctx->numSortedAIs; k++) {
@@ -1605,7 +1606,7 @@ static void do_test_parseAIdata(gs1_encoder* const ctx, const char* const file, 
 
 	ctx->numAIs = 0;
 	ctx->numSortedAIs = 0;
-	TEST_CHECK(gs1_parseAIdata(ctx, aiData, out, sizeof(out)-1) ^ (!should_succeed));
+	TEST_CHECK(gs1_parseAIdata(ctx, aiData, strlen(aiData), out, sizeof(out)-1) ^ (!should_succeed));
 	TEST_MSG("Given: %s; Got: %s; Expected: %s; Err: %s", aiData, out, expect, ctx->errMsg);
 	TEST_CHECK(ctx->err == expect_err);
 	TEST_MSG("Given: %s; Expected err: %d; Got err: %d (%s)", aiData, expect_err, ctx->err, ctx->errMsg);
@@ -1715,7 +1716,7 @@ void test_ai_parseAIdata(void) {
 
 		ctx->numAIs = 0;
 		ctx->numSortedAIs = 0;
-		TEST_CHECK(gs1_parseAIdata(ctx, inbuf, outbuf, sizeof(outbuf)-1));	// Exactly 64 AIs
+		TEST_CHECK(gs1_parseAIdata(ctx, inbuf, strlen(inbuf), outbuf, sizeof(outbuf)-1));	// Exactly 64 AIs
 
 		// One more AI pushes over the limit
 		*ip++ = '('; *ip++ = '9'; *ip++ = '9'; *ip++ = ')';
@@ -1724,7 +1725,7 @@ void test_ai_parseAIdata(void) {
 
 		ctx->numAIs = 0;
 		ctx->numSortedAIs = 0;
-		TEST_CHECK(!gs1_parseAIdata(ctx, inbuf, outbuf, sizeof(outbuf)-1));	// 65 AIs, too many
+		TEST_CHECK(!gs1_parseAIdata(ctx, inbuf, strlen(inbuf), outbuf, sizeof(outbuf)-1));	// 65 AIs, too many
 		TEST_CHECK(ctx->err == gs1_encoder_eTOO_MANY_AIS);
 	}
 
@@ -1736,7 +1737,7 @@ void test_ai_parseAIdata(void) {
 		memset(buf, '#', sizeof(buf));			// Canary beyond the cap
 		ctx->numAIs = 0;
 		ctx->numSortedAIs = 0;
-		TEST_CHECK(!gs1_parseAIdata(ctx, "(99)ABCDEFGHIJ", buf, 5));	// Output exceeds cap
+		TEST_CHECK(!gs1_parseAIdata(ctx, "(99)ABCDEFGHIJ", strlen("(99)ABCDEFGHIJ"), buf, 5));	// Output exceeds cap
 		TEST_CHECK(ctx->err == gs1_encoder_eDATA_TOO_LONG);
 		for (k = 6; k < sizeof(buf); k++)
 			if (buf[k] != '#') clobbered++;
@@ -1761,7 +1762,7 @@ static void test_linters(gs1_encoder* const ctx, const char* const aiData, gs1_l
 
 	ctx->numAIs = 0;
 	ctx->numSortedAIs = 0;
-	TEST_CHECK(gs1_parseAIdata(ctx, aiData, out, sizeof(out)-1) || ctx->linterErr != GS1_LINTER_OK);
+	TEST_CHECK(gs1_parseAIdata(ctx, aiData, strlen(aiData), out, sizeof(out)-1) || ctx->linterErr != GS1_LINTER_OK);
 	gs1_sortAIs(ctx);
 	TEST_MSG("Parse failed for non-linter reasons. Err: %s", ctx->errMsg);
 
@@ -2173,7 +2174,7 @@ static void do_test_validateAIs(gs1_encoder* const ctx, const char* const file, 
 
 	ctx->numAIs = 0;
 	ctx->numSortedAIs = 0;
-	TEST_CHECK((ret = gs1_parseAIdata(ctx, aiData, out, sizeof(out)-1)) == true);
+	TEST_CHECK((ret = gs1_parseAIdata(ctx, aiData, strlen(aiData), out, sizeof(out)-1)) == true);
 	TEST_MSG("Parse failed for non-pair validation reasons. Err: %s", ctx->errMsg);
 	if (!ret)
 		return;

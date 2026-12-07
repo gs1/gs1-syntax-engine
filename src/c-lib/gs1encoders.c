@@ -434,23 +434,24 @@ fail:
 
 bool gs1_encoder_setAIdataStr(gs1_encoder* const ctx, const char* const aiData) {
 
-	char *cc;
+	size_t len;
+	const char *cc;
 
 	assert(ctx);
 	assert(aiData);
 	reset_error(ctx);
 
+	len = strlen(aiData);
+
 	// Validate AI data
 	ctx->numAIs = 0;
 	ctx->numSortedAIs = 0;
-	if ((cc = strchr((char*)aiData, '|')) != NULL)	// Composite symbol
+	if ((cc = memchr(aiData, '|', len)) != NULL)	// Composite symbol, parsed without modifying the input
 	{
 
 		char* p;
 
-		*cc = '\0';					// Delimit end of linear component
-
-		if (!gs1_parseAIdata(ctx, aiData, ctx->dataStr, MAX_DATA))
+		if (!gs1_parseAIdata(ctx, aiData, (size_t)(cc - aiData), ctx->dataStr, MAX_DATA))
 			goto fail;
 
 		p = ctx->dataStr + strlen(ctx->dataStr);
@@ -466,14 +467,12 @@ bool gs1_encoder_setAIdataStr(gs1_encoder* const ctx, const char* const aiData) 
 		if (!gs1_appendAIvalue(ctx, aiValue_ccsep, NULL, NULL, 0, NULL, 0, DL_PATH_ORDER_ATTRIBUTE))
 			goto fail;
 
-		if (!gs1_parseAIdata(ctx, cc+1, p, MAX_DATA - (size_t)(p - ctx->dataStr)))
+		if (!gs1_parseAIdata(ctx, cc+1, len - (size_t)(cc+1 - aiData), p, MAX_DATA - (size_t)(p - ctx->dataStr)))
 			goto fail;
-
-		*cc = '|';					// Restore original "|"
 
 	}
 	else {							// Linear-only symbol
-		if (!gs1_parseAIdata(ctx, aiData, ctx->dataStr, MAX_DATA))
+		if (!gs1_parseAIdata(ctx, aiData, len, ctx->dataStr, MAX_DATA))
 			goto fail;
 	}
 
@@ -2088,6 +2087,35 @@ void test_api_dataStr(void) {
 	TEST_CHECK(!gs1_encoder_setDataStr(ctx, "^99ABC^99XYZ"));
 	TEST_CHECK(ctx->err == gs1_encoder_eINSTANCES_OF_AI_HAVE_DIFFERENT_VALUES);
 
+
+	gs1_encoder_free(ctx);
+
+}
+
+
+void test_api_setAIdataStrConstInput(void) {
+
+	static const char good[] = "(01)09521234543213|(21)ABC123";
+	static const char bad[] = "(01)09521234543213|(99)BAD^CHAR";
+	char buf[sizeof(bad)];
+	gs1_encoder* ctx;
+
+	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
+	TEST_ASSERT(gs1_encoder_setSym(ctx, gs1_encoder_sGS1_128_CCA));
+
+	// The composite separator is not overwritten, even transiently
+	memcpy(buf, good, sizeof(good));
+	TEST_CHECK(gs1_encoder_setAIdataStr(ctx, buf));
+	TEST_CHECK(strcmp(buf, good) == 0);
+	TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), good) == 0);
+
+	memcpy(buf, bad, sizeof(bad));
+	TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, buf));
+	TEST_CHECK(strcmp(buf, bad) == 0);			// Left intact on failure
+
+	// Read-only input
+	TEST_CHECK(gs1_encoder_setAIdataStr(ctx, "(01)09521234543213|(21)ABC123"));
+	TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(01)09521234543213|(99)BAD^CHAR"));
 
 	gs1_encoder_free(ctx);
 

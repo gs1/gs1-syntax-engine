@@ -468,6 +468,7 @@ void test_api_validations(void);
 void test_api_getters(void);
 void test_api_dataStr(void);
 void test_api_getAIdataStr(void);
+void test_api_setAIdataStrConstInput(void);
 void test_api_getScanData(void);
 void test_api_setScanData(void);
 void test_api_getHRI(void);
