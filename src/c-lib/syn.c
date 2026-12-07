@@ -1235,6 +1235,36 @@ void test_syn_dictionaryOrder(void) {
 		gs1_freeSyntaxDictionaryEntries(ctx, out);
 	}
 
+	// AIs of differing length: an AI precedes any longer AI that it prefixes
+	{
+		struct aiEntry out[10];
+		struct aiComponent parts[10][MAX_PARTS];
+		struct aiEntry *pos;
+		char buf[32];
+
+		memset(out, 0, sizeof(out));
+		pos = out;
+		strcpy(buf, "011  N3  # A");
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == 1);
+		strcpy(buf, "01  N14  # B");
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == -1);
+		TEST_CHECK(ctx->err == gs1_encoder_eAIS_MUST_BE_IN_ASCENDING_ORDER);
+		gs1_freeSyntaxDictionaryEntries(ctx, out);
+
+		memset(out, 0, sizeof(out));
+		pos = out;
+		strcpy(buf, "01  N14  # A");
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == 1);
+		strcpy(buf, "011  N3  # B");
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == 2);
+		strcpy(buf, "02  N3  # C");
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == 3);
+		strcpy(buf, "0199  N3  # D");
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == -1);
+		TEST_CHECK(ctx->err == gs1_encoder_eAIS_MUST_BE_IN_ASCENDING_ORDER);
+		gs1_freeSyntaxDictionaryEntries(ctx, out);
+	}
+
 	// Out-of-order AIs break the binary-search precondition and must be rejected
 	fp = fopen(path, "wb");
 	TEST_ASSERT(fp != NULL);
