@@ -1458,13 +1458,16 @@ If mem is provided then it must be aligned suitably for any object, as storage f
 <div class="line">free(heap);</div>
 <div class="ttc" id="agroup__capi_html_gafd581bb226f56c149cc1f903cbd77ca5"><div class="ttname"><a href="group__capi.html#gafd581bb226f56c149cc1f903cbd77ca5">gs1_encoder_instanceSize</a></div><div class="ttdeci">GS1_ENCODERS_API size_t gs1_encoder_instanceSize(void)</div><div class="ttdoc">Find the memory storage requirements for an instance of gs1_encoder.</div></div>
 </div><!-- fragment --><p>Example of a user of the library using static storage allocated at compile time:</p>
-<div class="fragment"><div class="line"><span class="keyword">static</span> max_align_t prealloc[65536 / <span class="keyword">sizeof</span>(max_align_t)];  <span class="comment">// Big enough, and aligned</span></div>
+<div class="fragment"><div class="line"><span class="keyword">static</span> <span class="keyword">union </span>{                     <span class="comment">// Big enough, and aligned as malloc() would be</span></div>
+<div class="line">    <span class="keywordtype">unsigned</span> <span class="keywordtype">char</span> bytes[65536];</div>
+<div class="line">    <span class="keywordtype">long</span> <span class="keywordtype">double</span> ld; <span class="keywordtype">long</span> <span class="keywordtype">long</span> ll; <span class="keywordtype">void</span> *p; void (*fp)(void);</div>
+<div class="line">} prealloc;</div>
 <div class="line">...</div>
 <div class="line">void myFunc(<span class="keywordtype">void</span>) {</div>
 <div class="line">    <a class="code hl_typedef" href="group__capi.html#ga34f786d8479759fd8894c6d22a9f5c34">gs1_encoder</a> *ctx;</div>
 <div class="line">    <span class="keywordtype">size_t</span> mem = <a class="code hl_function" href="group__capi.html#gafd581bb226f56c149cc1f903cbd77ca5">gs1_encoder_instanceSize</a>();</div>
-<div class="line">    assert(<span class="keyword">sizeof</span>(prealloc) &gt;= mem);</div>
-<div class="line">    ctx = <a class="code hl_function" href="group__capi.html#gaf3a0f85afa4d367a1bca6875864e3a6d">gs1_encoder_init_ex</a>((<span class="keywordtype">void</span> *)prealloc, NULL);</div>
+<div class="line">    assert(<span class="keyword">sizeof</span>(prealloc.bytes) &gt;= mem);</div>
+<div class="line">    ctx = <a class="code hl_function" href="group__capi.html#gaf3a0f85afa4d367a1bca6875864e3a6d">gs1_encoder_init_ex</a>(&amp;prealloc, NULL);</div>
 <div class="line">    ...</div>
 <div class="line">}</div>
 </div><!-- fragment --><dl class="section return"><dt>Returns</dt><dd>memory required to hold a context instance </dd></dl>
