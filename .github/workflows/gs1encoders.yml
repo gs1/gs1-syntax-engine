@@ -507,7 +507,8 @@ jobs:
           # the buffer sizing is calculated, which the unit tests may build, and at a value
           # that differs from run to run, alternately below and above 1024 since the tests
           # that depend on the size switch below it
-          hash=$(( GITHUB_RUN_NUMBER * 2654435761 ))
+          half=$(( GITHUB_RUN_NUMBER / 2 ))  # So that each branch sees every value
+          hash=$(( half * 2654435761 ))
           if (( GITHUB_RUN_NUMBER % 2 )); then
             varying=$(( 95 + hash % (1023 - 95 + 1) ))
           else
