@@ -556,31 +556,38 @@ jobs:
             /p:Configuration=release `
             /p:Platform="x64" `
             /warnaserror src\gs1encoders.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output '::endgroup::'
 
           Write-Output '::group::C tests with external Syntax Dictionary (MSVC)'
           $env:GS1_TEST_SYNDICT = "$pwd\src\c-lib\gs1-syntax-dictionary.txt"
           src\c-lib\build\test\x64\Release\gs1encoders-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output '::endgroup::'
 
           Write-Output '::group::C++ wrapper tests with external Syntax Dictionary (MSVC)'
           src\c-lib\build\test-cpp\x64\Release\gs1encoders-cpp-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output '::endgroup::'
 
           Write-Output '::group::C tests with embedded AI table (MSVC)'
           $env:GS1_TEST_SYNDICT = ""
           src\c-lib\build\test\x64\Release\gs1encoders-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output '::endgroup::'
 
           Write-Output '::group::C++ wrapper tests with embedded AI table (MSVC)'
           src\c-lib\build\test-cpp\x64\Release\gs1encoders-cpp-test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output '::endgroup::'
 
           Write-Output '::group::App version checks (MSVC)'
           src\c-lib\build\console-app-cpp\x64\Release\gs1encoders-cpp-app.exe `
             --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           src\dotnet-app\bin\Release\net8.0-windows\gs1encoders-dotnet-app.exe `
             --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Output '::endgroup::'
 
           Write-Output '::group::.NET wrapper tests (MSVC)'
