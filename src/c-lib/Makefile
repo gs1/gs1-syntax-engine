@@ -277,8 +277,9 @@ FUZZER_PREFIX = $(NAME)-fuzzer-
 FUZZER_SRCS = gs1encoders-fuzzer-ais.c gs1encoders-fuzzer-data.c gs1encoders-fuzzer-dl.c gs1encoders-fuzzer-scandata.c gs1encoders-fuzzer-syn.c
 FUZZER_OBJS = $(addprefix $(BUILD_DIR)/, $(FUZZER_SRCS:.c=.o))
 FUZZER_NAMES = $(patsubst gs1encoders-fuzzer-%.c,%,$(FUZZER_SRCS))
-# Longest input the harnesses accept, MAX_DATA+49, which exceeds libFuzzer's default -max_len of 4096;
-# make fuzz also disables -len_control, which would otherwise ramp up to it too slowly for brief runs
+# Longest input the data harnesses accept, MAX_DATA+49, which exceeds libFuzzer's default -max_len of 4096;
+# make fuzz also disables -len_control, which would otherwise ramp up to it too slowly for brief runs.
+# The syn harness takes whole dictionaries, so its limit is left to libFuzzer, which allows the largest seed
 FUZZER_MAX_LEN = $(shell echo $$(( $$(printf '\043include "enc-private.h"\nMAX_DATA\n' | $(CC) $(EXTRA_CFLAGS) -E -P -I. -x c - | tail -n 1) + 49 )))
 FUZZER_BINS = $(addprefix $(BUILD_DIR)/$(FUZZER_PREFIX),$(FUZZER_NAMES))
 
@@ -622,7 +623,8 @@ $(addprefix fuzzer-,$(FUZZER_NAMES)): fuzzer-%: $(BUILD_DIR)/$(FUZZER_PREFIX)% f
 	@echo
 	@echo "Start $* fuzzer as follows:"
 	@echo
-	@echo '$(SAN_ENV)' $(BUILD_DIR)/$(FUZZER_PREFIX)$* -max_len=$(FUZZER_MAX_LEN) -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$*
+	@maxlen=-max_len=$(FUZZER_MAX_LEN); [ "$*" != syn ] || maxlen=; \
+	echo '$(SAN_ENV)' $(BUILD_DIR)/$(FUZZER_PREFIX)$* $$maxlen -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$*
 	@echo
 
 .PHONY: fuzzer
@@ -630,8 +632,9 @@ fuzzer: $(FUZZER_BINS) | $(FUZZER_CORPUSES) fuzzer-corpus-seeds
 	@echo
 	@echo "Start fuzzing as follows:"
 	@echo
-	@for sym in $^ ; do \
-		echo '$(SAN_ENV)' $$sym -max_len=$(FUZZER_MAX_LEN) -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$${sym##*-} ; echo ; \
+	@for name in $(FUZZER_NAMES) ; do \
+		maxlen=-max_len=$(FUZZER_MAX_LEN); [ "$$name" != syn ] || maxlen=; \
+		echo '$(SAN_ENV)' $(BUILD_DIR)/$(FUZZER_PREFIX)$$name $$maxlen -jobs=`$(NPROC)` -workers=`$(NPROC)` $(FUZZER_CORPUS_PREFIX)$$name ; echo ; \
 	done
 	@echo
 
@@ -648,9 +651,10 @@ FUZZER_TIME = 20
 fuzz: $(FUZZER_BINS) fuzzer-corpus-seeds | $(FUZZER_CORPUSES)
 	@printf '%s\n' $(FUZZER_NAMES) | xargs -n 1 -P `$(NPROC)` sh -c ' \
 		log=$(BUILD_DIR)/fuzz-$$1.log; \
+		maxlen=-max_len=$(FUZZER_MAX_LEN); [ "$$1" != syn ] || maxlen=; \
 		echo "Fuzzing $$1 for $(FUZZER_TIME)s"; \
 		$(SAN_ENV) $(BUILD_DIR)/$(FUZZER_PREFIX)$$1 $(FUZZER_CORPUS_PREFIX)$$1 \
-			-max_total_time=$(FUZZER_TIME) -max_len=$(FUZZER_MAX_LEN) -len_control=0 -timeout=10 > "$$log" 2>&1 && exit 0; \
+			-max_total_time=$(FUZZER_TIME) $$maxlen -len_control=0 -timeout=10 > "$$log" 2>&1 && exit 0; \
 		cat "$$log"; exit 1' _
 
 .PHONY: clean

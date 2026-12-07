@@ -656,7 +656,8 @@ add warning flags, since OSS-Fuzz supplies `$CC`, `$CXX`, `$CFLAGS`,
 `$CXXFLAGS` and `$LIB_FUZZING_ENGINE` in order to build each sanitizer and
 fuzzing engine combination itself. It also emits the per-target seed corpus
 zips and the `.options` files that cap generated input at `MAX_DATA+49`, the
-largest length the harnesses accept. See `maintenance/README.md` for how to
+largest length the data harnesses accept; the `syn` harness takes whole
+dictionaries, so it has none. See `maintenance/README.md` for how to
 test the integration locally.
 
 **Fuzzer configuration**: Each fuzzer derives a configuration bitmask from the
