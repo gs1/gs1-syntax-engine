@@ -237,13 +237,28 @@ static __ATTR_PURE size_t derived_length_ai23(const char* const value) {
 	return (value[0] >= '0' && value[0] <= '9') ? (size_t)((value[0] - '0') * 2 + 2) : 0;
 }
 
-static size_t (* const aiDerivedLengths[100])(const char* const value) = {
-	[23] = derived_length_ai23,
+typedef size_t (*derived_length_t)(const char* value);
+
+// Two-digit AI prefixes whose values have a derived length; few, so searched linearly
+static const struct {
+	uint8_t prefix;
+	derived_length_t fn;
+} aiDerivedLengths[] = {
+	{ 23, derived_length_ai23 },
 };
 
-__ATTR_PURE bool gs1_aiPrefixHasDerivedLength(const char* const ai) {
+static __ATTR_PURE derived_length_t aiDerivedLengthFn(const char* const ai) {
+	const uint8_t prefix = (uint8_t)((ai[0] - '0') * 10 + (ai[1] - '0'));
+	size_t i;
 	assert(ai[0] >= '0' && ai[0] <= '9' && ai[1] >= '0' && ai[1] <= '9');
-	return aiDerivedLengths[(ai[0] - '0') * 10 + (ai[1] - '0')] != NULL;	// NULL: no derived length function
+	for (i = 0; i < SIZEOF_ARRAY(aiDerivedLengths); i++)
+		if (aiDerivedLengths[i].prefix == prefix)
+			return aiDerivedLengths[i].fn;
+	return NULL;
+}
+
+__ATTR_PURE bool gs1_aiPrefixHasDerivedLength(const char* const ai) {
+	return aiDerivedLengthFn(ai) != NULL;
 }
 
 
@@ -806,11 +821,12 @@ fail:
 static __ATTR_PURE size_t aiPredefinedLength(const struct aiEntry *const entry,
 					     const char *const ai, const char *const value) {
 
+	const derived_length_t derived = entry->ailen == 2 ? aiDerivedLengthFn(ai) : NULL;	// The AI itself, since a two-digit range spans prefixes
 	const struct aiComponent *part;
 	size_t total = 0;
 
-	if (entry->ailen == 2 && gs1_aiPrefixHasDerivedLength(ai))	// The AI itself, since a two-digit range spans prefixes
-		return aiDerivedLengths[(ai[0] - '0') * 10 + (ai[1] - '0')](value);
+	if (derived)
+		return derived(value);
 
 	for (part = entry->parts; part->cset; part++)
 		total += part->max;
