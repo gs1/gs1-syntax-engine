@@ -76,8 +76,9 @@ struct aiComponent {
 #endif
 
 struct aiEntry {
-	char ai[MAX_AI_LEN] __ATTR_NONSTRING;	// AI itself, as ailen digits without a NUL
-	uint8_t ailen;				// Length of ai
+	char aiFirst[MAX_AI_LEN] __ATTR_NONSTRING;	// First AI of the range, as ailen digits without a NUL
+	char aiLastDigit;			// Final digit of the range's last AI; a single AI is a range of one
+	uint8_t ailen;				// Length of each AI of the range
 	bool fnc1;				// FNC1 required as a separator
 	uint8_t dlDataAttr;			// Permitted as a GS1 DL URI data attribute
 	const struct aiComponent *parts;	// Format specification components, ending with cset_none; shared by AIs of the same format
@@ -132,8 +133,9 @@ struct validationEntry {
 #define PART(c, mn, mx, o, l0, l1, l2) \
 	{ .cset = cset_##c, .min = mn, .max = mx, .opt = o, .linters = { gs1_lint_##l0, gs1_lint_##l1, gs1_lint_##l2, NULL } }
 #define PARTS_END { .cset = cset_none }
-#define AI_ENTRY(a, f, d, p, k, t) {				\
-		.ai = a,					\
+#define AI_ENTRY(a, z, f, d, p, k, t) {				\
+		.aiFirst = a,					\
+		.aiLastDigit = z,				\
 		.ailen = (uint8_t)(sizeof(a) - 1),		\
 		.fnc1 = f,					\
 		.dlDataAttr = d,				\
@@ -141,14 +143,14 @@ struct validationEntry {
 		.attrs = k,					\
 		.title = t,					\
 	}
-#define AI_ENTRY_TERMINATOR AI_ENTRY( "", 0, 0, NULL, "", "" )
+#define AI_ENTRY_TERMINATOR AI_ENTRY( "", '\0', 0, 0, NULL, "", "" )
 #define cset_0 0
 #define gs1_lint__ NULL
 
 #ifdef UNIT_TESTS
 // Entry with an inline format specification, e.g. N,6,6,MAN,yymmd0,_,_ for each component
-#define AI_ENTRY_SPEC_VA(a, f, d, c1,mn1,mx1,o1,l00,l01,l02, c2,mn2,mx2,o2,l10,l11,l12, c3,mn3,mx3,o3,l20,l21,l22, c4,mn4,mx4,o4,l30,l31,l32, c5,mn5,mx5,o5,l40,l41,l42, k, t)	\
-	AI_ENTRY(a, f, d, ((const struct aiComponent[]){							\
+#define AI_ENTRY_SPEC_VA(a, z, f, d, c1,mn1,mx1,o1,l00,l01,l02, c2,mn2,mx2,o2,l10,l11,l12, c3,mn3,mx3,o3,l20,l21,l22, c4,mn4,mx4,o4,l30,l31,l32, c5,mn5,mx5,o5,l40,l41,l42, k, t)	\
+	AI_ENTRY(a, z, f, d, ((const struct aiComponent[]){							\
 		PART(c1,mn1,mx1,o1,l00,l01,l02), PART(c2,mn2,mx2,o2,l10,l11,l12),				\
 		PART(c3,mn3,mx3,o3,l20,l21,l22), PART(c4,mn4,mx4,o4,l30,l31,l32),				\
 		PART(c5,mn5,mx5,o5,l40,l41,l42), PARTS_END }), k, t)

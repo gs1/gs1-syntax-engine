@@ -149,9 +149,8 @@ static __ATTR_PURE int compareAlphaAI(const void* const needle, const void* cons
 
 }
 
-static const struct aiEntry* aiEntryFromAlpha(const gs1_encoder* const ctx, const char* const alpha, const size_t len) {
+static const struct aiEntry* aiEntryFromAlpha(const gs1_encoder* const ctx, const char* const alpha, const size_t len, const char** const ai) {
 
-	const char* ai;
 	const struct aiEntry *entry;
 	struct alpha_len_s alpha_len = { .alpha = alpha, .len = len };
 	const ptrdiff_t index = gs1_binarySearch(&alpha_len, alpha_ai_map, SIZEOF_ARRAY(alpha_ai_map), compareAlphaAI, NULL);
@@ -159,8 +158,8 @@ static const struct aiEntry* aiEntryFromAlpha(const gs1_encoder* const ctx, cons
 	if (index < 0)
 		return NULL;
 
-	ai = alpha_ai_map[index].ai;
-	entry = gs1_lookupAIentry(ctx, ai, strlen(ai));
+	*ai = alpha_ai_map[index].ai;
+	entry = gs1_lookupAIentry(ctx, *ai, strlen(*ai));
 
 	assert(entry);
 
@@ -273,6 +272,38 @@ static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualif
 
 }
 
+// Add the key-qualifier sequences given by the "dlpkey" attributes of an AI
+static bool addDLkeyQualifiersFromAttrs(gs1_encoder* const ctx, char*** const dlKeyQualifiers, size_t* const pos, size_t* const cap, const char* const key, const size_t key_len, const char* const attrs) {
+
+	gs1_tok_t tok;
+	bool more;
+
+	tok = (gs1_tok_t) { .len = 0 };
+	for (more = gs1_tokenise(attrs, ' ', &tok); more; more = gs1_tokenise(NULL, ' ', &tok)) {
+
+		gs1_tok_t tok2;
+		bool more2;
+
+		if (tok.len == 6 && strncmp(tok.ptr, "dlpkey", 6) == 0) {
+			if (!addDLkeyQualifiers(ctx, dlKeyQualifiers, pos, cap, key, key_len, "", 0))
+				return false;
+			continue;
+		}
+
+		if (tok.len <= 7 || strncmp(tok.ptr, "dlpkey=", 7) != 0)
+			continue;
+
+		tok2 = (gs1_tok_t) { .len = tok.len - 7 };
+		for (more2 = gs1_tokenise(tok.ptr + 7, '|', &tok2); more2; more2 = gs1_tokenise(NULL, '|', &tok2))
+			if (!addDLkeyQualifiers(ctx, dlKeyQualifiers, pos, cap, key, key_len, tok2.ptr, tok2.len))
+				return false;
+
+	}
+
+	return true;
+
+}
+
 static __ATTR_PURE int q_cmp(const void* const a, const void* const b) {
 	return strcmp(*(const char**)a, *(const char**)b);
 }
@@ -289,40 +320,19 @@ bool gs1_populateDLkeyQualifiers(gs1_encoder* const ctx) {
 	}
 
 	/*
-	 *  Parse "dlpkey" attribute
+	 *  Parse the "dlpkey" attributes of each AI of each entry's range
 	 *
 	 */
 	for (i = 0; i < (int)ctx->aiTableEntries; i++) {
 
-		gs1_tok_t tok;
-		bool more;
+		const struct aiEntry* const entry = &ctx->aiTable[i];
+		const size_t last = (size_t)entry->ailen - 1;
+		char key[MAX_AI_LEN];
 
-		tok = (gs1_tok_t) { .len = 0 };
-		for (more = gs1_tokenise(ctx->aiTable[i].attrs, ' ', &tok); more; more = gs1_tokenise(NULL, ' ', &tok)) {
-
-			if (tok.len == 6 && strncmp(tok.ptr, "dlpkey", 6) == 0) {
-
-				if (!addDLkeyQualifiers(ctx, &dlKeyQualifiers,
-							&pos, &cap, ctx->aiTable[i].ai, ctx->aiTable[i].ailen, "", 0))
-					goto fail;
-
-			} else if (tok.len > 7 && strncmp(tok.ptr, "dlpkey=", 7) == 0) {
-
-				gs1_tok_t tok2;
-				bool more2;
-
-				tok2 = (gs1_tok_t) { .len = tok.len - 7 };
-				for (more2 = gs1_tokenise(tok.ptr + 7, '|', &tok2); more2; more2 = gs1_tokenise(NULL, '|', &tok2)) {
-
-					if (!addDLkeyQualifiers(ctx, &dlKeyQualifiers,
-							&pos, &cap, ctx->aiTable[i].ai, ctx->aiTable[i].ailen, tok2.ptr, tok2.len))
-						goto fail;
-
-				}
-
-			}
-
-		}
+		memcpy(key, entry->aiFirst, entry->ailen);
+		for (; key[last] <= entry->aiLastDigit; key[last]++)
+			if (!addDLkeyQualifiersFromAttrs(ctx, &dlKeyQualifiers, &pos, &cap, key, entry->ailen, entry->attrs))
+				goto fail;
 
 	}
 
@@ -423,15 +433,16 @@ static inline bool isValidDLpathAIseq(const gs1_encoder* const ctx, const char (
 	return getDLpathAIseqEntry(ctx, ais, len) != -1;
 }
 
-// Copy an AI table entry's AI, which lacks a NUL, into an element of an AI sequence
-static inline void copyEntryAI(char* const dst, const struct aiEntry* const entry) {
-	memcpy(dst, entry->ai, entry->ailen);
-	dst[entry->ailen] = '\0';
+// Copy an AI, which needn't be followed by a NUL, into an element of an AI sequence
+static inline void copyAI(char* const dst, const char* const ai, const size_t ailen) {
+	assert(ailen <= MAX_AI_LEN);
+	memcpy(dst, ai, ailen);
+	dst[ailen] = '\0';
 }
 
-static inline bool isDLpkey(const gs1_encoder* const ctx, const struct aiEntry* const entry) {
+static inline bool isDLpkey(const gs1_encoder* const ctx, const char* const ai, const size_t ailen) {
 	char seq[1][MAX_AI_LEN+1];
-	copyEntryAI(seq[0], entry);
+	copyAI(seq[0], ai, ailen);
 	return getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, 1) != -1;
 }
 
@@ -507,24 +518,26 @@ static ptrdiff_t URIescape(char* const out, const size_t maxlen, const char* con
 
 /*
  * Look up an AI entry, resolving a convenience alpha when the feature is
- * enabled.
+ * enabled. Also yields the AI itself, which is that denoted by an alpha.
  *
  */
-static const struct aiEntry* lookupDLaiEntry(const gs1_encoder* const ctx, const char* const ai, const size_t ailen, bool* const fromAlpha) {
+static const struct aiEntry* lookupDLaiEntry(const gs1_encoder* const ctx, const char* const ai, const size_t ailen, const char** const resolvedAI, size_t* const resolvedAIlen) {
 
 	const struct aiEntry *entry = NULL;
 
 	if (ctx->permitConvenienceAlphas &&
 	    ailen >= 3 && ailen <= 5 &&
 	    (*ai < '0' || *ai > '9'))			// Possible convenience alpha
-		entry = aiEntryFromAlpha(ctx, ai, ailen);
+		entry = aiEntryFromAlpha(ctx, ai, ailen, resolvedAI);
 
-	*fromAlpha = entry != NULL;
+	if (entry) {
+		*resolvedAIlen = entry->ailen;
+		return entry;
+	}
 
-	if (!entry)
-		entry = gs1_lookupAIentry(ctx, ai, ailen);
-
-	return entry;
+	*resolvedAI = ai;
+	*resolvedAIlen = ailen;
+	return gs1_lookupAIentry(ctx, ai, ailen);
 
 }
 
@@ -541,7 +554,7 @@ static const struct aiEntry* lookupDLaiEntry(const gs1_encoder* const ctx, const
 static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* const entry,
 		const char* const ai, const size_t ailen,	// AI as written in the URI
 		const size_t rawvallen,				// Undecoded AI value length
-		const bool fromAlpha,				// Emit entry->ai, resolved from a convenience alpha
+		const char* const resolvedAI, const size_t resolvedAIlen,	// AI to emit, resolved from any convenience alpha
 		const uint8_t dlPathOrder,
 		bool* const fnc1req, char* const dataStr, size_t* const dataStr_len) {
 
@@ -557,10 +570,7 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 	if (*fnc1req)
 		writeDataStr("^", 1, dataStr_len);			// Write FNC1, if required
 	outai = dataStr + *dataStr_len;					// Save start of AI for AI data
-	if (fromAlpha)
-		writeDataStr(entry->ai, entry->ailen, dataStr_len);	// Resolved from convenience alpha
-	else
-		writeDataStr(ai, ailen, dataStr_len);			// Might be an "unknown AI"
+	writeDataStr(resolvedAI, resolvedAIlen, dataStr_len);		// Might be an "unknown AI"
 	*fnc1req = entry->fnc1;						// Record if required before next AI
 
 	// Now process the AI value
@@ -587,7 +597,7 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 	}
 
 	// Legacy handling of AI (01) to pad up to a GTIN-14, when feature enabled
-	if (ctx->permitZeroSuppressedGTINinDLuris && entry->ailen == 2 && memcmp(entry->ai, "01", 2) == 0 &&
+	if (ctx->permitZeroSuppressedGTINinDLuris && resolvedAIlen == 2 && memcmp(resolvedAI, "01", 2) == 0 &&
 	    (vallen == 13 || vallen == 12 || vallen == 8)) {
 		char *v = dataStr + *dataStr_len;
 		// LCOV_EXCL_START: unreachable for MAX_DATA >= 33: no URI that long extracts to more than its length, even expanding two GTINs before duplicates are rejected; defence in depth for the unguarded 14-byte write below
@@ -614,7 +624,7 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 		goto fail;
 
 	// Update the AI data
-	if (!gs1_appendAIvalue(ctx, aiValue_aival, entry, outai, (uint8_t)ailen, outval, (uint16_t)vallen, dlPathOrder))
+	if (!gs1_appendAIvalue(ctx, aiValue_aival, entry, outai, (uint8_t)resolvedAIlen, outval, (uint16_t)vallen, dlPathOrder))
 		goto fail;
 
 	return true;
@@ -709,8 +719,8 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 	r = pi + strlen(pi);				// Start from end
 	while (r > pi) {
 		const struct aiEntry* entry;
-		size_t ailen;
-		bool fromAlpha;
+		const char *resolvedAI;
+		size_t ailen, resolvedAIlen;
 
 		// Find previous slash by scanning backwards
 		while (r > pi && *--r != '/') ;
@@ -729,11 +739,11 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 
 		ailen = (size_t)(r-p-1);
 
-		entry = lookupDLaiEntry(ctx, p+1, ailen, &fromAlpha);
+		entry = lookupDLaiEntry(ctx, p+1, ailen, &resolvedAI, &resolvedAIlen);
 		if (!entry)
 			break;
 
-		if (isDLpkey(ctx, entry)) {		// Found root of DL path info
+		if (isDLpkey(ctx, resolvedAI, resolvedAIlen)) {		// Found root of DL path info
 			dp = p;
 			break;
 		}
@@ -758,9 +768,8 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 	while (*p) {
 
 		const struct aiEntry* entry;
-		size_t ailen;
-		const char *ai;
-		bool fromAlpha;
+		size_t ailen, resolvedAIlen;
+		const char *ai, *resolvedAI;
 
 		assert(*p == '/');
 		r = strchr(++p, '/');
@@ -769,7 +778,7 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 		// Process the AI which is known to be valid since we previously walked over it
 		ai = p;
 		ailen = (size_t)(r-p);
-		entry = lookupDLaiEntry(ctx, ai, ailen, &fromAlpha);
+		entry = lookupDLaiEntry(ctx, ai, ailen, &resolvedAI, &resolvedAIlen);
 		assert(entry);
 
 		// Now process the AI value
@@ -778,7 +787,7 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 		while (*p && *p != '/') p++;	// Find next '/' or end of string
 
 		if (!parseDLAIvaluePair(ctx, entry, ai, ailen, (size_t)(p-r),
-					fromAlpha, (uint8_t)numPathAIs,
+					resolvedAI, resolvedAIlen, (uint8_t)numPathAIs,
 					&fnc1req, dataStr, &dataStr_len))
 			goto fail;
 
@@ -828,7 +837,7 @@ bool gs1_parseDLuri(gs1_encoder* const ctx, char* const dlData, char* const data
 		}
 
 		if (!parseDLAIvaluePair(ctx, entry, ai, ailen, (size_t)(r-e-1),
-					false, DL_PATH_ORDER_ATTRIBUTE,
+					ai, ailen, DL_PATH_ORDER_ATTRIBUTE,
 					&fnc1req, dataStr, &dataStr_len))
 			goto fail;
 
@@ -865,7 +874,7 @@ no_query_params:
 
 		assert(ai->dlPathOrder != DL_PATH_ORDER_ATTRIBUTE && ai->dlPathOrder < numPathAIs);
 
-		copyEntryAI(pathAIseq[ai->dlPathOrder], ai->aiEntry);
+		copyAI(pathAIseq[ai->dlPathOrder], ai->ai, ai->ailen);
 
 	}
 	if (!isValidDLpathAIseq(ctx, (const char (*)[MAX_AI_LEN+1])pathAIseq, numPathAIs)) {
@@ -924,7 +933,7 @@ no_query_params:
 			for (j = 1; j <= numPathAIs; j++) {
 
 				memcpy(&seq[0], &pathAIseq[0], (size_t)j * sizeof(seq[0]));
-				copyEntryAI(seq[j], ai->aiEntry);
+				copyAI(seq[j], ai->ai, ai->ailen);
 				memcpy(&seq[j+1], &pathAIseq[j], (size_t)(numPathAIs-j) * sizeof(seq[0]));
 
 				if (getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, numPathAIs + 1) != -1) {
@@ -1088,7 +1097,7 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 
 		assert(ai->aiEntry);
 
-		copyEntryAI(seq[0], ai->aiEntry);
+		copyAI(seq[0], ai->ai, ai->ailen);
 		if ((ke = getDLpathAIseqEntry(ctx, (const char (*)[MAX_AI_LEN+1])seq, 1)) != -1) {
 			keyEntry = ke;
 			key = ctx->dlKeyQualifiers[keyEntry];

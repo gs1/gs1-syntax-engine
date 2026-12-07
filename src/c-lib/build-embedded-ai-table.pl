@@ -175,10 +175,7 @@ while (<>) {
     $title =~ s/³/^3/;
     $title = sprintf("%-27s", "\"$title\"");
 
-    for ($aimin..$aimax) {
-        $_ = sprintf('%-6s', "\"$_\"");
-        push @entries, [ $_, $fnc1, $dlDataAttr, "$format,", $keyvals, $title ];
-    }
+    push @entries, [ sprintf('%-6s', "\"$aimin\""), "'" . substr($aimax, -1) . "'", $fnc1, $dlDataAttr, "$format,", $keyvals, $title ];
 
 }
 
@@ -197,8 +194,8 @@ foreach (sort { natural($a) cmp natural($b) } keys %formats) {
 print "\n";
 print "static const struct aiEntry embedded_ai_table[] = {\n";
 my $width = 0;
-foreach (@entries) { $width = length($_->[3]) if length($_->[3]) > $width; }
-printf("\tAI_ENTRY( %s, %s, %s, %-${width}s %s%s ),\n", @$_) foreach @entries;
+foreach (@entries) { $width = length($_->[4]) if length($_->[4]) > $width; }
+printf("\tAI_ENTRY( %s, %s, %s, %s, %-${width}s %s%s ),\n", @$_) foreach @entries;
 print "\tAI_ENTRY_TERMINATOR\n";
 print "};\n";
 
