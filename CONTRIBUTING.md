@@ -70,6 +70,8 @@ how users must structure their applications.
 - Use Doxygen-style comments for public API functions (`@param`, `@return`, `@note`)
 - Use `size_t` for iterating unbounded memory, otherwise native-width `int` if sufficient; avoid smaller types that may actually reduce performance
 - Use `DIAG_{PUSH,POP,DISABLE_*}` macros to suppress warnings in specific code sections while maintaining `-Werror` builds
+- Don't cast a pointer to a type of stricter alignment, e.g. a `char` buffer to a struct, since an unaligned access faults on cores such as the Cortex-M0+;
+  the Makefile enforces this on every target with GCC's `-Wcast-align=strict` or Clang's `-Wcast-align`
 
 ### Error Handling
 

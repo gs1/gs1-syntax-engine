@@ -183,6 +183,11 @@ ANALYZER_CFLAGS = -fanalyzer
 endif
 
 
+# Casts that increase alignment fault on cores such as the Cortex-M0+, so warn on
+# every target: GCC needs =strict for this, which Clang's -Wcast-align already does
+CAST_ALIGN_CFLAGS := $(shell $(CC) -Werror -Wcast-align=strict -E -x c /dev/null >/dev/null 2>&1 && echo -Wcast-align=strict || echo -Wcast-align)
+
+
 ifeq ($(ARCH_OS), darwin)
 LIB_DYN_SUFFIX = dylib
 LIB_STATIC_SUFFIX = a
@@ -221,7 +226,7 @@ endif
 #
 EXTRA_CFLAGS =
 
-CFLAGS = -std=c99 $(CFLAGS_G) $(CFLAGS_O) $(CFLAGS_FORTIFY) $(CFLAGS_V) -Wall -Wextra -Wconversion -Wformat=2 -Wshadow -Wdeclaration-after-statement -pedantic -Wundef -Wnull-dereference -Wstrict-prototypes -Wvla -Walloca $(STACK_CFLAGS) -Werror -fstack-protector-strong -MMD $(CFLAGS_PIC) -DGS1_LINTER_ERR_STR_EN $(SAN_CFLAGS) $(COV_CFLAGS) $(ANALYZER_CFLAGS) $(UNIT_TEST_CFLAGS) $(DEBUG_CFLAGS) $(SLOW_TESTS_CFLAGS) $(EXTRA_CFLAGS)
+CFLAGS = -std=c99 $(CFLAGS_G) $(CFLAGS_O) $(CFLAGS_FORTIFY) $(CFLAGS_V) -Wall -Wextra -Wconversion -Wformat=2 -Wshadow -Wdeclaration-after-statement -pedantic -Wundef -Wnull-dereference -Wstrict-prototypes -Wvla -Walloca $(CAST_ALIGN_CFLAGS) $(STACK_CFLAGS) -Werror -fstack-protector-strong -MMD $(CFLAGS_PIC) -DGS1_LINTER_ERR_STR_EN $(SAN_CFLAGS) $(COV_CFLAGS) $(ANALYZER_CFLAGS) $(UNIT_TEST_CFLAGS) $(DEBUG_CFLAGS) $(SLOW_TESTS_CFLAGS) $(EXTRA_CFLAGS)
 
 TEST_BIN = $(BUILD_DIR)/$(NAME)-test.$(BIN_SUFFIX)
 
