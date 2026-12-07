@@ -296,13 +296,16 @@ GS1_ENCODERS_API char* gs1_encoder_getVersion(void);
  * time:
  *
  * \code{.c}
- * static max_align_t prealloc[65536 / sizeof(max_align_t)];  // Big enough, and aligned
+ * static union {                     // Big enough, and aligned as malloc() would be
+ * 	unsigned char bytes[65536];
+ * 	long double ld; long long ll; void *p; void (*fp)(void);
+ * } prealloc;
  * ...
  * void myFunc(void) {
  * 	gs1_encoder *ctx;
  * 	size_t mem = gs1_encoder_instanceSize();
- * 	assert(sizeof(prealloc) >= mem);
- * 	ctx = gs1_encoder_init_ex((void *)prealloc, NULL);
+ * 	assert(sizeof(prealloc.bytes) >= mem);
+ * 	ctx = gs1_encoder_init_ex(&prealloc, NULL);
  * 	...
  * }
  * \endcode
