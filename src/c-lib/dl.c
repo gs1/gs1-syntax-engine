@@ -1778,6 +1778,9 @@ void test_dl_parseDLuri(void) {
 	test_parseDLuri(OK,
 		"https://example.com/01/09520123456788?99=XYZ&89=ABC123",
 		"^010952012345678899XYZ^89ABC123");
+	test_parseDLuri(DUPLICATE_AI,								// Unknown AIs sharing a prefix
+		"https://example.com/01/09520123456788?041=X&0414=Y&041=Z",
+		"");
 	gs1_encoder_setValidationEnabled(ctx, gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR, true);
 	gs1_encoder_setPermitUnknownAIs(ctx, false);
 

@@ -464,18 +464,19 @@ static inline __ATTR_PURE bool validateAIdataTemplate(const void* const needle, 
 /*
  *  Compare function for sorting AI pointers by their lexical value
  *
- *  Comparing only the left operand's ailen is a consistent ordering because
- *  AIs are prefix-free: no AI is a prefix of another, including vivified
- *  unknown AIs whose length is fixed by their two-digit prefix. A prefix pair
- *  of differing lengths would make this asymmetric and break the sort.
+ *  Unknown AIs of differing lengths may share a prefix, e.g. (041) and (0414),
+ *  so a prefix sorts before the AIs that extend it.
  *
  */
 static inline __ATTR_PURE int compareAIPointers(const void* const a, const void* const b) {
 
-	const struct aiValue * const *ai1 = (const struct aiValue * const *)a;
-	const struct aiValue * const *ai2 = (const struct aiValue * const *)b;
+	const struct aiValue * const ai1 = *(const struct aiValue * const *)a;
+	const struct aiValue * const ai2 = *(const struct aiValue * const *)b;
+	const int cmp = memcmp(ai1->ai, ai2->ai, ai1->ailen < ai2->ailen ? ai1->ailen : ai2->ailen);
 
-	return strncmp((*ai1)->ai, (*ai2)->ai, (*ai1)->ailen);
+	if (cmp != 0)
+		return cmp;
+	return (ai1->ailen > ai2->ailen) - (ai1->ailen < ai2->ailen);
 
 }
 
@@ -1313,6 +1314,7 @@ void test_ai_sortAIs(void) {
 		"(01)12345678901231",
 		"(8020)ABC(400)PO(3103)000123(253)9501101020016(21)SER(17)251231(10)LOT(01)12345678901231(00)123456789012345675",
 		"(91)A(10)LOT(91)A(01)12345678901231(10)LOT(7003)2512312359(01)12345678901231",
+		"(041)X(0414)Y(041)Z(04)W",		// Unknown AIs sharing a prefix
 	};
 	gs1_encoder* ctx;
 	char out[256];
@@ -1321,6 +1323,7 @@ void test_ai_sortAIs(void) {
 
 	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
 	assert(ctx);
+	gs1_encoder_setPermitUnknownAIs(ctx, true);
 
 	for (i = 0; i < SIZEOF_ARRAY(tests); i++) {
 		TEST_CASE(tests[i]);
@@ -1331,7 +1334,8 @@ void test_ai_sortAIs(void) {
 		TEST_CHECK(ctx->numSortedAIs == ctx->numAIs);
 		for (k = 1; k < ctx->numSortedAIs; k++) {
 			const struct aiValue* const a = ctx->sortedAIs[k-1], * const b = ctx->sortedAIs[k];
-			TEST_CHECK(memcmp(a->ai, b->ai, a->ailen < b->ailen ? a->ailen : b->ailen) <= 0);
+			const int cmp = memcmp(a->ai, b->ai, a->ailen < b->ailen ? a->ailen : b->ailen);
+			TEST_CHECK(cmp < 0 || (cmp == 0 && a->ailen <= b->ailen));
 			TEST_MSG("(%.*s) precedes (%.*s)", a->ailen, a->ai, b->ailen, b->ai);
 		}
 	}
@@ -2376,6 +2380,9 @@ void test_ai_validateAIs(void) {
 	test_validateAIs(INSTANCES_OF_AI_HAVE_DIFFERENT_VALUES, validateAIrepeats, "(89)ABC(89)XYZ(89)XYZ");
 	test_validateAIs(INSTANCES_OF_AI_HAVE_DIFFERENT_VALUES, validateAIrepeats, "(89)ABC(89)AB(89)ABC");
 	test_validateAIs(INSTANCES_OF_AI_HAVE_DIFFERENT_VALUES, validateAIrepeats, "(89)ABC(89)ABCD(89)ABC");
+	test_validateAIs(OK, validateAIrepeats, "(041)X(0414)Y(041)X");
+	test_validateAIs(INSTANCES_OF_AI_HAVE_DIFFERENT_VALUES, validateAIrepeats, "(041)X(0414)Y(041)Z");
+	test_validateAIs(INSTANCES_OF_AI_HAVE_DIFFERENT_VALUES, validateAIrepeats, "(0414)Y(041)X(04)W(041)Z");
 
 
 	/*
