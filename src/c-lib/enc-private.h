@@ -46,16 +46,19 @@
 #if defined(__GNUC__) || defined(__clang__)
 #define __ATTR_CONST __attribute__ ((__const__))
 #define __ATTR_PURE __attribute__ ((__pure__))
+#define __ATTR_PRINTF(f, a) __attribute__ ((__format__ (__printf__, f, a)))
 #define likely(x) __builtin_expect(!!(x), 1)
 #define unlikely(x) __builtin_expect(!!(x), 0)
 #elif _MSC_VER
 #define __ATTR_CONST __declspec(noalias)
 #define __ATTR_PURE
+#define __ATTR_PRINTF(f, a)
 #define likely(x) (x)
 #define unlikely(x) (x)
 #else
 #define __ATTR_CONST
 #define __ATTR_PURE
+#define __ATTR_PRINTF(f, a)
 #define likely(x) (x)
 #define unlikely(x) (x)
 #endif
@@ -64,15 +67,23 @@
 #  define DIAG_PUSH _Pragma("clang diagnostic push")
 #  define DIAG_POP _Pragma("clang diagnostic pop")
 #  define DIAG_DISABLE_DEPRECATED_DECLARATIONS _Pragma("clang diagnostic ignored \"-Wdeprecated-declarations\"")
+#  define DIAG_DISABLE_ANALYZER_VA_ARG
 #elif defined(__GNUC__)
 #  define DIAG_PUSH _Pragma("GCC diagnostic push")
 #  define DIAG_POP _Pragma("GCC diagnostic pop")
 #  define DIAG_DISABLE_DEPRECATED_DECLARATIONS _Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"")
+#  if __GNUC__ >= 12
+#    define DIAG_DISABLE_ANALYZER_VA_ARG _Pragma("GCC diagnostic ignored \"-Wanalyzer-va-list-exhausted\"") \
+					 _Pragma("GCC diagnostic ignored \"-Wanalyzer-va-arg-type-mismatch\"")
+#  else
+#    define DIAG_DISABLE_ANALYZER_VA_ARG
+#  endif
 #elif defined(_MSC_VER)
 #  define DIAG_PUSH __pragma(warning(push))
 #  define DIAG_POP __pragma(warning(pop))
 #  define DIAG_DISABLE_DEPRECATED_DECLARATIONS __pragma(warning(disable: 4996))
 #  define DIAG_DISABLE_ANALYZER
+#  define DIAG_DISABLE_ANALYZER_VA_ARG
 #endif
 
 
@@ -425,6 +436,8 @@ char* gs1_strtok_r(char *str, const char *delim, char **saveptr);
 
 char* gs1_strdup_alloc(const char *s);
 
+void gs1_formatErrMsg(char* const buf, const size_t size, const char *fmt, ...) __ATTR_PRINTF(3, 4);
+
 ptrdiff_t gs1_binarySearch(const void* needle, const void* haystack, const size_t haystack_size,
 			 int (*compare)(const void* key, const void* element, const size_t index),
 			 bool (*validate)(const void* key, const void* element, const size_t index));
@@ -436,6 +449,7 @@ void gs1_insertionSort(void* base, size_t nmemb, size_t size, int (*compar)(cons
 
 void test_api_getVersion(void);
 void test_api_strtok_r(void);
+void test_api_formatErrMsg(void);
 void test_api_insertionSort(void);
 void test_api_instanceSize(void);
 void test_api_init(void);

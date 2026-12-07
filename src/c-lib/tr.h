@@ -42,12 +42,12 @@
 
 #define SET_ERR_V(x, ...) do {							\
 	ctx->err = gs1_encoder_e##x;						\
-	snprintf(ctx->errMsg, sizeof(ctx->errMsg), ERR_TR(x), __VA_ARGS__);	\
+	gs1_formatErrMsg(ctx->errMsg, sizeof(ctx->errMsg), ERR_TR(x), __VA_ARGS__);	\
 } while (0)
 
 #define SET_ERR(x) do {								\
 	ctx->err = gs1_encoder_e##x;						\
-	snprintf(ctx->errMsg, sizeof(ctx->errMsg), ERR_TR(x));			\
+	gs1_formatErrMsg(ctx->errMsg, sizeof(ctx->errMsg), ERR_TR(x));		\
 } while (0)
 
 // Runtime selection between two errors; token pasting precludes a ternary

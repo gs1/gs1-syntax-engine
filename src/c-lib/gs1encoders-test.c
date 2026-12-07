@@ -81,6 +81,7 @@ TEST_LIST = {
      */
     { "api_getVersion", test_api_getVersion },
     { "api_strtok_r", test_api_strtok_r },
+    { "api_formatErrMsg", test_api_formatErrMsg },
     { "api_insertionSort", test_api_insertionSort },
     { "api_instanceSize", test_api_instanceSize },
     { "api_init", test_api_init },

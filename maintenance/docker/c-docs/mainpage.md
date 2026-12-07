@@ -53,7 +53,8 @@ The C library is suitable for embedded environments:
 
   * **Embedded environment ready:** Needs no operating system, file system,
     threads or console. With the Syntax Dictionary loader compiled out it
-    requires only a minimal C library, such as newlib. It is written in ISO C99
+    requires only a minimal C library, such as newlib, and none of its
+    formatted output functions. It is written in ISO C99
     (requiring an `int` of at least 32 bits) and regularly tested on Cortex-M3,
     M4 and M7 cores, and as Cortex-M0+ code on a Cortex-M3, including
     where plain `char` is unsigned and enums are short.
@@ -761,5 +762,6 @@ gs1_encoder_instanceSize() for an example using static storage.
 
 \note
 The library then makes no reference to `malloc()`, `calloc()`, `realloc()` or
-`free()`. Other parts of the C library that it uses may still do so, such as
-the formatted output functions of some implementations, e.g. newlib.
+`free()`, and the C library functions that it uses, such as `memcpy()` and
+`strlen()`, do not allocate, so that with newlib, for example, the linked image
+contains no allocator.

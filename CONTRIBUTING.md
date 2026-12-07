@@ -81,6 +81,8 @@ how users must structure their applications.
 - Setter functions return `bool` (true=success, false=failure)
 - Error details stored in context, retrieved via `gs1_encoder_getErrMsg(ctx)`
 - Use `SET_ERR()` and `SET_ERR_V()` macros for consistent error reporting with optional format arguments
+- The messages are formatted by `gs1_formatErrMsg()` rather than `snprintf()`, so they may use only the conversions
+  `%s`, `%.<n>s`, `%.*s`, `%c`, `%d` and `%%`, which CI checks
 
 **Appropriate use of goto is encouraged:**
 

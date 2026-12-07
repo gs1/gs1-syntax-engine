@@ -438,6 +438,12 @@ jobs:
               then
                 exit 1
               fi
+              # Error messages are formatted without the C library's formatted output functions
+              if arm-none-eabi-objdump -r src/c-lib/build/libgs1encoders.a |
+                awk '/file format/{f=$1} $2 ~ /^R_ARM_/ && $3 ~ /printf$/{print f, $3; bad=1} END{exit !bad}'
+              then
+                exit 1
+              fi
               echo '::endgroup::'
             done
           done
@@ -892,6 +898,19 @@ jobs:
             exit 1
           fi
           echo 'No writable global data'
+
+      #
+      #  Error messages are formatted by gs1_formatErrMsg, which supports fewer
+      #  conversions than the compilers' printf format checks accept
+      #
+      - name: check error message conversions
+        run: |
+          if grep -HnoE '%[^a-zA-Z%]*[a-zA-Z%]' src/c-lib/tr_*.h |
+            grep -vE ':%(%|c|d|s|\.\*s|\.[0-9]+s)$'
+          then
+            echo 'Conversions unsupported by gs1_formatErrMsg'
+            exit 1
+          fi
 
   ci-abi-check:
 

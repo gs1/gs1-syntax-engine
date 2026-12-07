@@ -19,6 +19,7 @@
  */
 
 #include <assert.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -864,6 +865,117 @@ char* gs1_strdup_alloc(const char *s) {
 
 }
 
+
+static void appendErrMsg(char* const buf, const size_t size, size_t* const pos, const char* const s, const size_t len) {
+
+	size_t room;
+
+	assert(*pos < size);
+
+	room = size - 1 - *pos;
+	if (len < room)
+		room = len;
+	memcpy(buf + *pos, s, room);
+	*pos += room;
+
+}
+
+static void appendDecimal(char* const buf, const size_t size, size_t* const pos, const int v) {
+
+	char digits[sizeof(int) * 3 + 1];
+	char *p = digits + sizeof(digits);
+	unsigned int u = v < 0 ? (unsigned int)-(v + 1) + 1U : (unsigned int)v;	// Without overflow for INT_MIN
+
+	do {
+		*--p = (char)('0' + u % 10);
+		u /= 10;
+	} while (u);
+	if (v < 0)
+		*--p = '-';
+
+	appendErrMsg(buf, size, pos, p, (size_t)(digits + sizeof(digits) - p));
+
+}
+
+/*
+ *  Formats an error message as snprintf() would, so that the library needs no
+ *  formatted output functions. Only the conversions that the messages use are
+ *  supported: %s, %.<n>s, %.*s, %c, %d and %%.
+ */
+DIAG_PUSH
+DIAG_DISABLE_ANALYZER_VA_ARG		// The analyzer cannot follow the format, so assumes any conversion may come next
+void gs1_formatErrMsg(char* const buf, const size_t size, const char *fmt, ...) {
+
+	va_list ap;
+	size_t pos = 0;
+
+	assert(buf);
+	assert(size > 0);
+	assert(fmt);
+
+	va_start(ap, fmt);
+
+	for (; *fmt; fmt++) {
+
+		size_t prec = SIZE_MAX;		// Unlimited
+		const char *s;
+		size_t len;
+		char c;
+
+		if (*fmt != '%') {
+			appendErrMsg(buf, size, &pos, fmt, 1);
+			continue;
+		}
+
+		if (*++fmt == '.') {
+			if (*++fmt == '*') {
+				const int p = va_arg(ap, int);
+				if (p >= 0)		// A negative precision is taken as omitted
+					prec = (size_t)p;
+				fmt++;
+			} else {
+				prec = 0;
+				for (; *fmt >= '0' && *fmt <= '9'; fmt++)	// Saturating
+					prec = prec <= (SIZE_MAX - 9) / 10 ? prec * 10 + (size_t)(*fmt - '0') : SIZE_MAX;
+			}
+		}
+
+		switch (*fmt) {
+
+		case 's':
+			s = va_arg(ap, const char*);
+			assert(s);
+			for (len = 0; len < prec && s[len]; len++);	// Within the precision the string need not be terminated
+			appendErrMsg(buf, size, &pos, s, len);
+			break;
+
+		case 'c':
+			assert(prec == SIZE_MAX);
+			c = (char)va_arg(ap, int);
+			appendErrMsg(buf, size, &pos, &c, 1);
+			break;
+
+		case 'd':
+			assert(prec == SIZE_MAX);
+			appendDecimal(buf, size, &pos, va_arg(ap, int));
+			break;
+
+		default:
+			assert(*fmt == '%');		// Other conversions are unsupported
+			if (unlikely(*fmt != '%')) goto out;	// Stop rather than take arguments of unknown type
+			appendErrMsg(buf, size, &pos, "%", 1);
+			break;
+		}
+
+	}
+
+out:
+	va_end(ap);
+	buf[pos] = '\0';
+
+}
+DIAG_POP
+
 /*
  *  Implements a binarySearch for needle within haystack array, followed by
  *  optional validation of the result.
@@ -956,6 +1068,8 @@ void gs1_insertionSort(void* const base, const size_t nmemb, const size_t size, 
 
 #ifdef UNIT_TESTS
 
+#include <limits.h>
+
 #define TEST_NO_MAIN
 #include "acutest.h"
 #include "unittest.h"
@@ -1043,6 +1157,101 @@ void test_api_strtok_r(void) {
 	TEST_CHECK(gs1_strtok_r(empty, ",", &saveptr) == NULL);
 
 }
+
+
+// Formats into whole buffers prefilled alike, at every size, so that any byte
+// written beyond the terminator differs from snprintf()
+#define CHECK_FMT(...) do {								\
+	size_t sz;									\
+	for (sz = 1; sz <= sizeof(exp); sz++) {						\
+		memset(exp, 0x5A, sizeof(exp));						\
+		memset(got, 0x5A, sizeof(got));						\
+		snprintf(exp, sz, __VA_ARGS__);						\
+		gs1_formatErrMsg(got, sz, __VA_ARGS__);					\
+		if (!TEST_CHECK(memcmp(exp, got, sizeof(exp)) == 0)) {			\
+			TEST_MSG("Size %d: expected '%s', got '%s'", (int)sz, exp, got);	\
+			break;								\
+		}									\
+	}										\
+} while (0)
+
+static uint32_t fmtRand(uint64_t* const state) {
+	*state = (*state * 1664525U + 1013904223U) & 0xFFFFFFFFU;	// Without unsigned overflow
+	return (uint32_t)(*state >> 8);
+}
+
+void test_api_formatErrMsg(void) {
+
+	static const char unterminated[3] = { 'x', 'y', 'z' };
+	char exp[48], got[48];
+	char s1[24], s2[24];
+	uint64_t state = 1;
+	long i;
+#ifdef SLOW_TESTS
+	const long iterations = 20000;
+#else
+	const long iterations = 2000;
+#endif
+
+	CHECK_FMT("Plain text, truncated at the smaller sizes");
+	CHECK_FMT("%%");
+	CHECK_FMT("a%%b%%");
+	CHECK_FMT("%d", 0);
+	CHECK_FMT("%d", 7);
+	CHECK_FMT("%d", -7);
+	CHECK_FMT("%d", 10);
+	CHECK_FMT("%d", 8191);
+	CHECK_FMT("%d", INT_MAX);
+	CHECK_FMT("%d", INT_MIN);
+	CHECK_FMT("[%d|%d]", INT_MIN, INT_MAX);
+	CHECK_FMT("%c", 'A');
+	CHECK_FMT("%c%c", '9', '\x7F');
+	CHECK_FMT("%c", '\xE9');
+	CHECK_FMT("<%c>", '\0');					// Embeds a NUL
+	CHECK_FMT("%s", "");
+	CHECK_FMT("%s", "abc");
+	CHECK_FMT("%.4s...", "ab");
+	CHECK_FMT("%.4s...", "abcd");
+	CHECK_FMT("%.4s...", "abcdefgh");
+	CHECK_FMT("%.0s|", "abc");
+	CHECK_FMT("%.s|", "abc");
+	CHECK_FMT("%.12s|", "abcdefghijklmnopq");
+	CHECK_FMT("%.00003s|", "abcdef");
+	CHECK_FMT("%.*s|", 0, "abc");
+	CHECK_FMT("%.*s|", 2, "abc");
+	CHECK_FMT("%.*s|", 9, "abc");
+	CHECK_FMT("%.*s|", -1, "abc");				// Negative precision is taken as omitted
+	CHECK_FMT("%.*s|", 3, unterminated);			// Not read beyond the precision
+	CHECK_FMT("%.3s|", unterminated);
+	CHECK_FMT("AI (%.*s) with AI (%.*s): %s %d%c%%", 2, "0123", 4, "8030", "msg", -42, '!');
+
+	// Random arguments to formats having each conversion, at random sizes
+	for (i = 0; i < iterations; i++) {
+		size_t j;
+		const size_t n1 = fmtRand(&state) % sizeof(s1);
+		const size_t n2 = fmtRand(&state) % sizeof(s2);
+		const int p = (int)(fmtRand(&state) % 40) - 5;
+		const uint32_t r = (fmtRand(&state) & 0xFFFFU) << 16 | (fmtRand(&state) & 0xFFFFU);
+		const int d = r & 0x80000000U ? -(int)(r & 0x7FFFFFFFU) - 1 : (int)r;	// Any int, including INT_MIN
+		const char c = (char)(fmtRand(&state) % 255 + 1);
+		for (j = 0; j < n1; j++)
+			s1[j] = (char)(fmtRand(&state) % 255 + 1);
+		s1[n1] = '\0';
+		for (j = 0; j < n2; j++)
+			s2[j] = (char)(fmtRand(&state) % 255 + 1);
+		s2[n2] = '\0';
+		TEST_CASE_("Iteration %ld", i);
+		CHECK_FMT("%s", s1);
+		CHECK_FMT("%.*s|%.*s", p, s1, p / 2, s2);
+		CHECK_FMT("x%dy%cz", d, c);
+		CHECK_FMT("%.4s%%%s%d", s1, s2, d % 1000);
+		CHECK_FMT("%.12s|%.20s", s1, s2);
+		CHECK_FMT("AI (%.*s) with AI (%.*s): %s %d%c", p, s2, (int)n1, s1, s2, d, c);
+	}
+
+}
+
+#undef CHECK_FMT
 
 
 void test_api_instanceSize(void) {
