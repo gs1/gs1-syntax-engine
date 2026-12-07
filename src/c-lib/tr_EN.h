@@ -95,7 +95,6 @@
 #define TR_EN_NUMBER_OF_LINTERS_EXCEEDS_IMPL_LIMIT "Number of linters for component exceeds implementation: %s"
 #define TR_EN_UNKNOWN_LINTER "Unknown linter '%s'"
 #define TR_EN_ENTRY_TOO_LONG "Entry too long"
-#define TR_EN_SYNTAX_DICTIONARY_CAPACITY_TOO_SMALL "Syntax Dictionary capacity is too small"
 #define TR_EN_AI_RANGE_HAS_WRONG_WIDTH "AI range has wrong width"
 #define TR_EN_AIS_IN_RANGE_MUST_HAVE_EQUAL_WIDTH "AIs in range must have equal width"
 #define TR_EN_AIS_MUST_BE_NUMERIC "AIs must be numeric"

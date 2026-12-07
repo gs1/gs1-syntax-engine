@@ -1525,6 +1525,7 @@ void test_ai_embeddedVsLoadedTable(void) {
 		TEST_CHECK(e->aiLastDigit == l->aiLastDigit);
 		TEST_CHECK(e->fnc1 == l->fnc1);
 		TEST_CHECK(e->dlDataAttr == l->dlDataAttr);
+		TEST_CHECK(l == sd || (l->parts == l[-1].parts) == (e->parts == e[-1].parts));	// Shares the previous entry's format alike
 		TEST_CHECK(strcmp(e->attrs, l->attrs) == 0);
 		assert(strlen(l->title) <= MAX_AI_TITLE_LEN);
 		asciiTitle(title, l->title);

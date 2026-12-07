@@ -2289,10 +2289,11 @@ void test_api_allocFailures(void) {
 	 *  Allocation sequence when loading an explicit Syntax Dictionary
 	 *  (with no fallback, so each failure surfaces as init failure):
 	 *    1: ctx malloc in gs1_encoder_init_ex
-	 *    2: sd malloc in gs1_loadSyntaxDictionary
-	 *    3: first gs1_strdup_alloc — attrs
-	 *    4: first gs1_strdup_alloc — title
-	 *    5..N: further attrs/title strdups for each AI entry
+	 *    2: entries malloc in gs1_loadSyntaxDictionaryFromFile
+	 *    3: formats malloc in gs1_loadSyntaxDictionaryFromFile
+	 *    4: first gs1_strdup_alloc — attrs
+	 *    5..N: further title/attrs strdups for each AI entry, interleaved
+	 *          with growth of the entries and formats, then the final resize
 	 *    N+1: dlKeyQualifiers initial malloc
 	 *    N+2..: addDLkeyQualifiers allocs
 	 *
@@ -2310,19 +2311,19 @@ void test_api_allocFailures(void) {
 		test_alloc_fail_at = 0;
 
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
-		/* Alloc 2: sd malloc failure in gs1_loadSyntaxDictionary */
+		/* Alloc 2: entries malloc failure in gs1_loadSyntaxDictionaryFromFile */
 		test_alloc_fail_at = 2;
 		ctx = gs1_encoder_init_ex(NULL, &opts);
 		TEST_CHECK(ctx == NULL);
 		test_alloc_fail_at = 0;
 
-		/* Alloc 3: attrs strdup failure in parseSyntaxDictionaryEntry */
+		/* Alloc 3: formats malloc failure in gs1_loadSyntaxDictionaryFromFile */
 		test_alloc_fail_at = 3;
 		ctx = gs1_encoder_init_ex(NULL, &opts);
 		TEST_CHECK(ctx == NULL);
 		test_alloc_fail_at = 0;
 
-		/* Alloc 4: title strdup failure in parseSyntaxDictionaryEntry */
+		/* Alloc 4: attrs strdup failure in parseSyntaxDictionaryEntry */
 		test_alloc_fail_at = 4;
 		ctx = gs1_encoder_init_ex(NULL, &opts);
 		TEST_CHECK(ctx == NULL);
@@ -2360,7 +2361,7 @@ void test_api_allocFailures(void) {
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 	/*
 	 *  Loading an explicit Syntax Dictionary exercises the parser
-	 *  allocation path; alloc 2 (sd malloc) should still fail gracefully.
+	 *  allocation path; alloc 2 (entries malloc) should still fail gracefully.
 	 *
 	 */
 	{

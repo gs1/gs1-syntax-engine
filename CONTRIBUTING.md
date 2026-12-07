@@ -377,7 +377,10 @@ the two lists agree.
 
 A table entry describes the syntax of each AI in its range, so code that needs
 a particular AI takes it from the AI data rather than from the entry. A loaded
-Syntax Dictionary gives each entry its own component storage.
+Syntax Dictionary stores a format once for each run of consecutive entries
+having it, which is cheaper to find than a format shared by every entry, as in
+the embedded table. The loader grows the entries and formats to fit the
+dictionary, then resizes them into a single allocation.
 `test_ai_embeddedVsLoadedTable` checks that the embedded table matches the
 vendored Syntax Dictionary as loaded.
 
