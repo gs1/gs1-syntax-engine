@@ -488,7 +488,7 @@ static inline __ATTR_PURE int compareAIPointers(const void* const a, const void*
  *  itself when matching by a self-referencing pattern.
  *
  */
-bool existsInAIdata(const gs1_encoder* const ctx, const char* const ai, const size_t ailen, const char* const ignoreAI, struct aiValue const **matchedAI) {
+bool gs1_existsInAIdata(const gs1_encoder* const ctx, const char* const ai, const size_t ailen, const char* const ignoreAI, struct aiValue const **matchedAI) {
 
 	size_t prefixlen = 0;
 	struct aiDataLookupKey searchKey;
@@ -965,7 +965,7 @@ static bool validateAImutex(gs1_encoder* const ctx) {
 
 				assert(tok2.len >= MIN_AI_LEN && tok2.len <= MAX_AI_LEN);
 
-				if (!existsInAIdata(ctx, tok2.ptr, tok2.len, ai->ai, &matchedAI))
+				if (!gs1_existsInAIdata(ctx, tok2.ptr, tok2.len, ai->ai, &matchedAI))
 					continue;
 
 				SET_ERR_V(INVALID_AI_PAIRS, ai->ailen, ai->ai, matchedAI->ailen, matchedAI->ai);
@@ -1024,7 +1024,7 @@ static bool validateAIrequisites(gs1_encoder* const ctx) {
 				// All members of a group (e.g. "01+21") must be present
 				tok3 = (gs1_tok_t) { .len = tok2.len };
 				for (more3 = gs1_tokenise(tok2.ptr, '+', &tok3); more3; more3 = gs1_tokenise(NULL, '+', &tok3))
-					if (!existsInAIdata(ctx, tok3.ptr, tok3.len, ai->ai, NULL))
+					if (!gs1_existsInAIdata(ctx, tok3.ptr, tok3.len, ai->ai, NULL))
 						satisfied = false;
 
 				if (satisfied)		// Any wholly satisfied group is sufficient for req
@@ -1095,14 +1095,14 @@ static bool validateDigSigRequiresSerialisedKey(gs1_encoder* const ctx) {
 	assert(ctx);
 	assert(ctx->numAIs <= MAX_AIS);
 
-	if (!existsInAIdata(ctx, "8030", 4, NULL, NULL))
+	if (!gs1_existsInAIdata(ctx, "8030", 4, NULL, NULL))
 		return true;
 
 	for (i = 0; i < sizeof(serialAIs)/sizeof(serialAIs[0]); i++) {
 
 		const struct aiValue *ai = NULL;
 
-		if (existsInAIdata(ctx, serialAIs[i], strlen(serialAIs[i]), NULL, &ai) && ai &&	// Matching entry
+		if (gs1_existsInAIdata(ctx, serialAIs[i], strlen(serialAIs[i]), NULL, &ai) && ai &&	// Matching entry
 		    ai->vallen == aiEntryMinLength(ai->aiEntry)) {
 			SET_ERR_V(SERIAL_NOT_PRESENT, ai->ailen, ai->ai);
 			return false;
@@ -1234,7 +1234,7 @@ static void do_test_existsInAIdata(gs1_encoder* const ctx, const char* const fil
 	ctx->numSortedAIs = 0;
 	TEST_ASSERT(gs1_encoder_setAIdataStr(ctx, dataStr));
 
-	TEST_CHECK((existsInAIdata(ctx, needle, strlen(needle), ignore, (expect != NULL ? &match : NULL))) ^ (!should_succeed));
+	TEST_CHECK((gs1_existsInAIdata(ctx, needle, strlen(needle), ignore, (expect != NULL ? &match : NULL))) ^ (!should_succeed));
 
 	if (expect != NULL) {
 		TEST_ASSERT(match != NULL);

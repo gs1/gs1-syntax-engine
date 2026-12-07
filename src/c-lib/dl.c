@@ -1139,7 +1139,7 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 		while (gs1_tokenise(NULL, ' ', &tok2)) {
 
 			assert(tok2.len >= MIN_AI_LEN && tok2.len <= MAX_AI_LEN);
-			if (!existsInAIdata(ctx, tok2.ptr, tok2.len, NULL, NULL)) {
+			if (!gs1_existsInAIdata(ctx, tok2.ptr, tok2.len, NULL, NULL)) {
 				satisfied = false;
 				break;
 			}
@@ -1165,7 +1165,7 @@ char* gs1_generateDLuri(gs1_encoder* const ctx, const char* const stem) {
 
 		assert(tok.len >= MIN_AI_LEN && tok.len <= MAX_AI_LEN);		/* Validated at dictionary load */
 
-		existsInAIdata(ctx, tok.ptr, tok.len, NULL, &match);
+		gs1_existsInAIdata(ctx, tok.ptr, tok.len, NULL, &match);
 		assert(match);		// Should never fail since key-qualifier selection ensures all present
 
 		pathAIs[i] = match;
