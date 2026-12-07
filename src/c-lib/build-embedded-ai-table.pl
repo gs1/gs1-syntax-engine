@@ -122,7 +122,8 @@ while (<>) {
 
     # Components are emitted once per distinct spec, named after it,
     # e.g. N6_yymmd0__N8o_yyyymmd0, and shared by its AIs
-    my @comps = split(/\s+/, $spec, NUM_COMPONENTS);
+    my @comps = split(/\s+/, $spec);
+    @comps <= NUM_COMPONENTS or die "Too many components: $_";
     my (@names, @defs);
     foreach (@comps) {
 
@@ -144,8 +145,13 @@ while (<>) {
 
     }
     my $name = 'spec_' . join('__', @names);
+    !$specs{$name} || "@{$specs{$name}}" eq "@defs" or die "Spec name $name is not unique: $_";
     $specs{$name} = [ @defs ];
 
+    # As the loader, a range is of AIs having the same width and differing only in an ascending final digit
+    if ($ais =~ /^(\d+)-(\d+)$/) {
+        length($1) == length($2) && substr($1, 0, -1) eq substr($2, 0, -1) && $1 lt $2 or die "Bad AI range: $_";
+    }
     $ais = "$ais-$ais" if $ais !~ /-/;
     (my $aimin, my $aimax) = $ais =~ /^(\d+)-(\d+)$/;
 
