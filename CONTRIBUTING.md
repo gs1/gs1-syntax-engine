@@ -346,17 +346,21 @@ compiled code.
 ### Embedded AI Table
 
 The embedded AI table (`aitable.inc`) uses a macro-based DSL for compile-time
-initialization:
+initialization. Each distinct format is defined once, as a sequence of
+components named after its specification, and is shared by every AI having
+that format:
 
 ```c
-AI_ENTRY( "01", NO_FNC1, DL_DATA_ATTR, N,14,14,MAN,csum,gcppos2,_, ..., "GTIN" ),
+static const struct aiComponent fmt_N14_csum_gcppos2[] = { PART( N,14,14,MAN,csum,gcppos2,_ ), PARTS_END };
+...
+AI_ENTRY( "01", NO_FNC1, DL_DATA_ATTR, fmt_N14_csum_gcppos2, "ex=255,37 dlpkey=22,10,21|235", "GTIN" ),
 ```
 
 Techniques used:
 
-- **Token concatenation**: `cset_##c1` and `gs1_lint_##l00` convert symbolic names (e.g., `N`, `csum`) into C identifiers (`cset_N`, `gs1_lint_csum`)
-- **Placeholder macros**: `__` expands to null values for unused component slots
-- **Self-documenting constants**: `DO_FNC1`, `NO_FNC1`, `MAN`, `OPT` make entries readable
+- **Token concatenation**: `cset_##c` and `gs1_lint_##l0` convert symbolic names (e.g., `N`, `csum`) into C identifiers (`cset_N`, `gs1_lint_csum`)
+- **Shared formats**: the table holds about 70 distinct formats for over 500 AIs, so storing each once keeps the table small
+- **Self-documenting constants and names**: `DO_FNC1`, `NO_FNC1`, `MAN`, `OPT` and the format names make entries readable
 - **Compile-time length**: `sizeof(ai) - 1` calculates AI string length without runtime cost
 - **Static initialization**: The entire table is initialized at compile time with zero runtime parsing
 
@@ -367,6 +371,10 @@ from the `dlpkey` attributes, which `gs1_populateDLkeyQualifiers` would
 otherwise build on the heap at init. That function remains for tables loaded
 from a Syntax Dictionary file, and `test_dl_embeddedKeyQualifiers` checks that
 the two lists agree.
+
+A loaded Syntax Dictionary gives each entry its own component storage, which
+the AIs of a range share. `test_ai_embeddedVsLoadedTable` checks that the
+embedded table matches the vendored Syntax Dictionary as loaded.
 
 ### Unknown AI Vivification
 
