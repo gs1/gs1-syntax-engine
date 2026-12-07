@@ -29,15 +29,12 @@
 #define _POSIX_C_SOURCE 200809L	// For fmemopen(), which the library itself does not use
 
 #include <assert.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "gs1encoders.h"
 #include "enc-private.h"
-#include "ai.h"
 #include "dl.h"
 #include "syn.h"
 

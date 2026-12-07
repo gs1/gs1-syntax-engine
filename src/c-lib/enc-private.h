@@ -79,7 +79,7 @@
 #ifdef GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H
 #define xstr(s) str(s)
 #define str(s) #s
-#include xstr(GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H)
+#include xstr(GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H)	// IWYU pragma: export
 #endif
 
 #ifdef GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H
@@ -143,7 +143,7 @@
 #define GS1_ENCODERS_STATIC_ASSERT(cond)	GS1_ENCODERS_STATIC_ASSERT__(cond, __LINE__)
 
 
-#include "ai.h"
+#include "ai.h"		// IWYU pragma: export
 
 
 /*

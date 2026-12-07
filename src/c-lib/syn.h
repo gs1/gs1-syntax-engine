@@ -23,8 +23,6 @@
 
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 
-#include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 
 #include "gs1encoders.h"
