@@ -56,9 +56,9 @@
 GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_csum(const char* const data, size_t data_len, size_t* const err_pos, size_t* const err_len)
 {
 
-	int weight;
+	unsigned int weight;
 	size_t pos;
-	int parity = 0;
+	unsigned int parity = 0;
 
 	assert(data);
 
@@ -97,7 +97,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_csum(const char* const data, s
 				1
 			);
 
-		parity += weight * (data[pos] - '0');
+		parity += weight * (unsigned int)(data[pos] - '0');
 		weight = 4 - weight;
 	}
 
@@ -113,7 +113,7 @@ GS1_SYNTAX_DICTIONARY_API gs1_lint_err_t gs1_lint_csum(const char* const data, s
 		);
 	parity = (10 - parity % 10) % 10;
 
-	if (GS1_LINTER_UNLIKELY(parity + '0' != data[data_len - 1]))
+	if (GS1_LINTER_UNLIKELY(parity != (unsigned int)(data[data_len - 1] - '0')))
 		GS1_LINTER_RETURN_ERROR(
 			GS1_LINTER_INCORRECT_CHECK_DIGIT,
 			data_len - 1,
