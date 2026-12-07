@@ -2273,6 +2273,8 @@ void test_dl_generateDLuri(void) {
 
 	gs1_encoder_setValidationEnabled(ctx, gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR, false);				// ... unless when explicitly permitted
 	test_testGenerateDLuri(OK, "https://example.com", "(01)12312312312326(99)000001(89)XXX(95)INT","https://example.com/01/12312312312326?99=000001&89=XXX&95=INT");
+	test_testGenerateDLuri(OK, "https://example.com", "(01)12312312312326(0710)X(710)Y","https://example.com/01/12312312312326?0710=X&710=Y");	// Equal in value, but distinct AIs
+	test_testGenerateDLuri(OK, "https://example.com", "(01)12312312312326(710)Y(0710)X","https://example.com/01/12312312312326?710=Y&0710=X");
 	gs1_encoder_setValidationEnabled(ctx, gs1_encoder_vUNKNOWN_AI_NOT_DL_ATTR, true);
 	gs1_encoder_setPermitUnknownAIs(ctx, false);
 
