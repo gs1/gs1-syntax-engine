@@ -295,8 +295,8 @@ jobs:
           echo '::endgroup::'
 
   #
-  #  Native Linux arm64, where plain char is unsigned, unlike every other
-  #  C test platform. There is no rolling "latest" label for arm64 runners
+  #  Native Linux arm64, where plain char is unsigned, as on bare-metal
+  #  Cortex-M. There is no rolling "latest" label for arm64 runners
   #
   ci-arm64:
 
