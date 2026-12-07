@@ -156,19 +156,19 @@ static size_t scancat(char* const out, const char* const in, const size_t out_le
 
 static bool validateParity(uint8_t *str, size_t len) {
 
-	int w;
-	int parity = 0;
+	unsigned int w;
+	unsigned int parity = 0;
 	size_t i;
 
 	assert(*str);
 	assert(len == strlen((char *)str));
 
 	for (i = 0, w = ( len % 2 == 0 ? 3 : 1 ); i < len - 1; i++, w = 4 - w)
-		parity += w * (str[i] - '0');
+		parity += w * (unsigned int)(str[i] - '0');
 
 	parity = (10 - parity%10) % 10;
 
-	if (parity + '0' == str[len-1]) return true;
+	if (parity == (unsigned int)(str[len-1] - '0')) return true;
 
 	str[len-1] = (uint8_t)(parity + '0');		// Recalculate
 	return false;
