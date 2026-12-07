@@ -148,7 +148,8 @@ ifeq ($(MSAN),yes)
 CC=clang
 BUILD_DIR = build-msan
 SAN_LDFLAGS = -fuse-ld=lld
-SAN_CFLAGS = -fsanitize=memory -fsanitize-memory-track-origins=2 -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1
+# Fortified calls such as __memcpy_chk are uninstrumented, so MSan would miss the bytes they initialise
+SAN_CFLAGS = -fsanitize=memory -fsanitize-memory-track-origins=2 -fno-omit-frame-pointer -fno-optimize-sibling-calls -O1 -U_FORTIFY_SOURCE
 SAN_ENV = MSAN_SYMBOLIZER_PATH="$(shell which llvm-symbolizer)"
 endif
 
