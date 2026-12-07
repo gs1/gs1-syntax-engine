@@ -78,7 +78,7 @@ Embedded Use</h2>
 <p>The C library is suitable for embedded environments:</p>
 <ul>
 <li><b>Embedded environment ready:</b> Needs no operating system, file system, threads or console. With the Syntax Dictionary loader compiled out it requires only a minimal C library, such as newlib. It is written in ISO C99 (requiring an <code>int</code> of at least 32 bits) and regularly tested on Cortex-M3, M4 and M7 cores, and as Cortex-M0+ code on a Cortex-M3, including where plain <code>char</code> is unsigned and enums are short.</li>
-<li><b>No heap required:</b> When the caller provides the context storage, aligned as storage from <code>malloc()</code> is, and the embedded AI table is used, the library makes no heap allocations at all. Otherwise, no heap allocation occurs after initialisation, and heap management can be replaced with the user's own functions.</li>
+<li><b>No heap required:</b> When the caller provides the context storage, aligned as storage from <code>malloc()</code> is, and the embedded AI table is used, the library makes no heap allocations at all. Otherwise, no heap allocation occurs after initialisation, and heap management can be replaced with the user's own functions, or stubbed out so that the library needs no allocator at all. See <a class="el" href="index.html#heap-free-build">Heap-free build example</a>.</li>
 <li><b>Bounded stack:</b> No recursion, variable-length arrays or <code>alloca</code>, and no function needs more than 2 KB of stack, so worst-case stack depth can be determined statically.</li>
 <li><b>ROM-able and re-entrant:</b> Constant data, including the embedded AI table, can be placed in flash. All state lives in a caller-owned context with no writable global data, so separate contexts can be used concurrently from different threads or tasks.</li>
 <li><b>Configurable footprint:</b> Buffers are tunable at compile time, allowing a threefold reduction in context size by trading off the longest accepted input. Either the Syntax Dictionary loader or the embedded AI table can be compiled out to reduce code size.</li>
@@ -532,7 +532,18 @@ Custom heap management routines example</h3>
 <div class="line">}</div>
 <div class="line"> </div>
 <div class="line">...</div>
-</div><!-- fragment --><dl class="section note"><dt>Note</dt><dd>These routines configure the allocations made internally by the C library and are selected when that library is built; the setting applies identically whether you call the C API or the C++ wrapper. The routines must have C linkage — if you implement them in a C++ translation unit, declare them <code>extern "C"</code>. Note that these macros affect only the C library's internal allocations; they do not intercept allocations made by the C++ standard-library types that the wrapper returns. </dd></dl>
+</div><!-- fragment --><dl class="section note"><dt>Note</dt><dd>These routines configure the allocations made internally by the C library and are selected when that library is built; the setting applies identically whether you call the C API or the C++ wrapper. The routines must have C linkage — if you implement them in a C++ translation unit, declare them <code>extern "C"</code>. Note that these macros affect only the C library's internal allocations; they do not intercept allocations made by the C++ standard-library types that the wrapper returns.</dd></dl>
+<h3><a class="anchor" id="heap-free-build"></a>
+Heap-free build example</h3>
+<p>An application that has no heap can build the library to need no allocator. Define <code>GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=no-heap.h</code>, which names a header supplied with the library whose routines fail every allocation, together with <code>EXCLUDE_SYNTAX_DICTIONARY_LOADER</code>:</p>
+<div class="fragment"><div class="line">make libstatic EXTRA_CFLAGS=&#39;-DEXCLUDE_SYNTAX_DICTIONARY_LOADER -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=no-heap.h&#39;</div>
+</div><!-- fragment --><p>The header contains:</p>
+<div class="fragment"><div class="line">#define GS1_ENCODERS_CUSTOM_MALLOC(sz) ((void)(sz), NULL)</div>
+<div class="line">#define GS1_ENCODERS_CUSTOM_CALLOC(nm, sz) ((void)(nm), (void)(sz), NULL)</div>
+<div class="line">#define GS1_ENCODERS_CUSTOM_REALLOC(p, sz) ((void)(p), (void)(sz), NULL)</div>
+<div class="line">#define GS1_ENCODERS_CUSTOM_FREE(p) ((void)(p))</div>
+</div><!-- fragment --><p>The application must then provide the context storage to <a class="el" href="group__capi.html#gaf3a0f85afa4d367a1bca6875864e3a6d" title="Initialise a new gs1_encoder context with the extended interface.">gs1_encoder_init_ex()</a>, which otherwise returns NULL. See <a class="el" href="group__capi.html#gafd581bb226f56c149cc1f903cbd77ca5" title="Find the memory storage requirements for an instance of gs1_encoder.">gs1_encoder_instanceSize()</a> for an example using static storage.</p>
+<dl class="section note"><dt>Note</dt><dd>The library then makes no reference to <code>malloc()</code>, <code>calloc()</code>, <code>realloc()</code> or <code>free()</code>. Other parts of the C library that it uses may still do so, such as the formatted output functions of some implementations, e.g. newlib. </dd></dl>
 </div></div><!-- PageDoc -->
 </div><!-- contents -->
 <!-- start footer part -->
