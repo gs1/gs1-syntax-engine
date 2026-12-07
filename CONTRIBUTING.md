@@ -573,8 +573,8 @@ make -j $(nproc) test SANITIZE=yes
 # Build and run including slow tests
 make -j $(nproc) test SLOW_TESTS=yes
 
-# Build and run specific test suite (regex match on test name)
-make test TEST="test_ai_"
+# Build and run the tests whose names contain a word, e.g. ai_lookupAIentry
+make test TEST=ai
 
 # Run tests against an external Syntax Dictionary
 GS1_TEST_SYNDICT=$(pwd)/gs1-syntax-dictionary.txt make test

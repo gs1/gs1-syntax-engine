@@ -488,15 +488,21 @@ wasm: $(WASM_JS)
 	@cp -f $(WASM_OUT_FILES) $(WASM_DIR)/
 
 .PHONY: test
+# Runs both test binaries as $(1)<binary>$(2); a TEST need only be in one of them, since the other exits 2 for an unrecognised name
+define RUN_TEST_BINS
+	found=; for bin in $(TEST_BIN) $(LINTER_TEST_BIN); do \
+		rc=0; $(1)$$bin$(2) || rc=$$?; \
+		if [ $$rc -eq 0 ]; then found=1; elif [ $$rc -ne 2 ] || [ -z "$(TEST)" ]; then exit $$rc; fi; \
+	done; [ -n "$$found" ]
+endef
+
 test: $(TEST_BIN) $(LINTER_TEST_BIN)
-	$(SAN_ENV) ./$(TEST_BIN) $(TEST)
-	$(SAN_ENV) ./$(LINTER_TEST_BIN) $(TEST)
+	$(call RUN_TEST_BINS,$(SAN_ENV) ./, $(TEST))
 
 # Build the unit tests for a Cortex-M core and run them under QEMU, with semihosting
 .PHONY: test-cortex-m
 test-cortex-m: $(TEST_BIN) $(LINTER_TEST_BIN)
-	$(TEST_RUN) $(TEST_BIN)
-	$(TEST_RUN) $(LINTER_TEST_BIN)
+	$(call RUN_TEST_BINS,$(TEST_RUN) ,)
 
 # Build and run the C++ wrapper test suite against the in-tree shared library.
 .PHONY: test-cpp
