@@ -33,12 +33,12 @@
 #include "syntax/gs1syntaxdictionary.h"
 
 
-// Initial sizes of the entry table and the format store, which grow to fit the dictionary
+// Initial sizes of the entry table and the spec store, which grow to fit the dictionary
 #ifndef AI_TABLE_INITIAL_CAPACITY
 #define AI_TABLE_INITIAL_CAPACITY 256
 #endif
-#ifndef FORMAT_TABLE_INITIAL_CAPACITY
-#define FORMAT_TABLE_INITIAL_CAPACITY 128
+#ifndef SPEC_TABLE_INITIAL_CAPACITY
+#define SPEC_TABLE_INITIAL_CAPACITY 128
 #endif
 #define MAX_SD_ENTRY_LEN 150
 
@@ -47,9 +47,9 @@
 GS1_ENCODERS_STATIC_ASSERT(MIN_AI_LEN == 2 && MAX_AI_LEN == 4);	// The AIs counted by AI_TABLE_MAX_ENTRIES
 GS1_ENCODERS_STATIC_ASSERT(AI_TABLE_MAX_ENTRIES <= INT16_MAX);	// Entry offsets are returned as int16_t
 
-// A format in the store; an entry points to its components, which are its first member
-struct formatSlot {
-	struct aiComponent parts[MAX_PARTS];
+// A spec in the store; an entry points to its components, which are its first member
+struct specSlot {
+	struct aiComponent comps[MAX_SPEC_COMPONENTS];
 };
 
 
@@ -66,7 +66,7 @@ struct formatSlot {
 
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 
-static int processComponent(gs1_encoder* const ctx, char* const component, struct aiComponent* const part) {
+static int processComponent(gs1_encoder* const ctx, char* const component, struct aiComponent* const comp) {
 
 	const char *token, *p;
 	char *saveptr = NULL;
@@ -79,18 +79,18 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 	assert(p == token);	// Not token = gs1_strtok_r(), which -Wnull-dereference flags under NDEBUG
 	p = token;
 	len = strlen(p);
-	part->opt = (*p == '[') ? OPT : MAN;		// Component is optional
-	if (part->opt == OPT) {		// Find the ending ']'
+	comp->opt = (*p == '[') ? OPT : MAN;		// Component is optional
+	if (comp->opt == OPT) {		// Find the ending ']'
 		if (*(p+len-1) != ']')
 			error_v(FORMAT_SPEC_FOR_OPT_COMPONENT_MISSING_RT_SQ_BRACKET, token);
 		p++;
 		len -= 2;	// Length does not include closing ']'
 	}
 	switch (*p) {
-		case 'X': part->cset = cset_X;    break;
-		case 'N': part->cset = cset_N;    break;
-		case 'Y': part->cset = cset_Y;    break;
-		case 'Z': part->cset = cset_Z;    break;
+		case 'X': comp->cset = cset_X;    break;
+		case 'N': comp->cset = cset_N;    break;
+		case 'Y': comp->cset = cset_Y;    break;
+		case 'Z': comp->cset = cset_Z;    break;
 		default:  error_v(UNKNOWN_CHARACTER_SET, *p);
 	}
 
@@ -106,9 +106,9 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 		} else if (len == 2) {
 			if (*(p+1) < '0' || *(p+1) > '9')
 				error_v(AI_LENGTH_IS_NOT_A_NUMBER, token);
-			part->min = part->max = (uint8_t)((*p - '0') * 10 + (*(p+1) - '0'));
+			comp->min = comp->max = (uint8_t)((*p - '0') * 10 + (*(p+1) - '0'));
 		} else {			/* len == 1 */
-			part->min = part->max = (uint8_t)(*p - '0');
+			comp->min = comp->max = (uint8_t)(*p - '0');
 		}
 
 	} else if (len >= 3 && *p == '.' && *(p+1) == '.' &&
@@ -116,15 +116,15 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 
 		p += 2; len -= 2;
 
-		part->min = 1;
+		comp->min = 1;
 		if (len > 2) {
 			error_v(AI_LENGTH_TOO_LONG, token);
 		} else if (len == 2) {
 			if (*(p+1) < '0' || *(p+1) > '9')
 				error_v(AI_LENGTH_IS_NOT_A_NUMBER, token);
-			part->max = (uint8_t)((*p - '0') * 10 + (*(p+1) - '0'));
+			comp->max = (uint8_t)((*p - '0') * 10 + (*(p+1) - '0'));
 		} else {			/* len == 1 */
-			part->max = (uint8_t)(*p - '0');
+			comp->max = (uint8_t)(*p - '0');
 		}
 
 	} else {
@@ -138,14 +138,14 @@ static int processComponent(gs1_encoder* const ctx, char* const component, struc
 		if (numlinters >= MAX_LINTERS - 1)
 			error_v(NUMBER_OF_LINTERS_EXCEEDS_IMPL_LIMIT, component);
 
-		if ((part->linters[numlinters] = gs1_linter_from_name(token)) == NULL)
+		if ((comp->linters[numlinters] = gs1_linter_from_name(token)) == NULL)
 			error_v(UNKNOWN_LINTER, token);
 
 		numlinters++;
 
 	}
 	for (linter = numlinters; linter < MAX_LINTERS; linter++)
-		part->linters[linter] = NULL;
+		comp->linters[linter] = NULL;
 
 	return 0;  // Success
 
@@ -199,28 +199,28 @@ static __ATTR_PURE bool sameComponents(const struct aiComponent* a, const struct
 		for (linter = 0; linter < MAX_LINTERS; linter++)
 			if (a->linters[linter] != b->linters[linter])
 				return false;
-		if (a->cset == cset_none)	// Both formats end here
+		if (a->cset == cset_none)	// Both specs end here
 			return true;
 	}
 }
 
-// The caller provides room for an entry after *entry, and a format after the newest
-static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct formatSlot* const partsStore, struct aiEntry** const entry) {
+// The caller provides room for an entry after *entry, and a spec after the newest
+static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct specSlot* const specStore, struct aiEntry** const entry) {
 
-	const struct aiComponent* const prevParts = *entry != sd ? (*entry)[-1].parts : NULL;	// The newest format, if any
-	struct aiComponent parts[MAX_PARTS];
+	const struct aiComponent* const prevSpec = *entry != sd ? (*entry)[-1].spec : NULL;	// The newest spec, if any
+	struct aiComponent spec[MAX_SPEC_COMPONENTS];
 	char *token;
 	char *saveptr = NULL;
 	char *p;
 	size_t len, vlen;
-	int numparts, part;
+	int numcomps, comp;
 	char buf[MAX_AI_ATTR_LEN + 2] = { 0 };
 	char linebuf[MAX_SD_ENTRY_LEN + 1] = { 0 };
 
 	*(*entry)->aiFirst = '\0';
 	(*entry)->aiLastDigit = '\0';
 	(*entry)->ailen = 0;
-	(*entry)->parts = NULL;
+	(*entry)->spec = NULL;
 	(*entry)->attrs = NULL;
 	(*entry)->title = NULL;
 	(*entry)->fnc1 = DO_FNC1;
@@ -308,31 +308,31 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 	}
 
 	// Read and process the AI components
-	numparts = 0;
+	numcomps = 0;
 	while (token && ((*token >= 'A' && *token <= 'Z') || *token == '[')) {
-		if (numparts >= MAX_PARTS - 1)
+		if (numcomps >= MAX_SPEC_COMPONENTS - 1)
 			error(NUMBER_OF_AI_COMPONENTS_EXCEEDS_IMPL);
 
-		if (processComponent(ctx, (char*)token, &parts[numparts]) < 0)
+		if (processComponent(ctx, (char*)token, &spec[numcomps]) < 0)
 			goto fail;
 
-		numparts++;
+		numcomps++;
 		token = gs1_strtok_r(NULL, " \t", &saveptr);
 	}
-	if (numparts == 0)
+	if (numcomps == 0)
 		error(AI_IS_MISSING_COMPONENTS);
 
 	// Sanity checks over the components to avoid specifications that are ambiguous
-	for (part = 0; part < MAX_PARTS; part++) {
+	for (comp = 0; comp < MAX_SPEC_COMPONENTS; comp++) {
 		static const struct aiComponent filler = { .cset = cset_none, .opt = MAN };
-		struct aiComponent* const c = &parts[part];
-		if (part >= numparts) {
+		struct aiComponent* const c = &spec[comp];
+		if (comp >= numcomps) {
 			*c = filler;
 			continue;
 		}
-		if (part < numparts-1 && c->min != c->max)
+		if (comp < numcomps-1 && c->min != c->max)
 			error(ONLY_FINAL_COMPONENT_MAY_HAVE_VARIABLE_LENGTH);
-		if (part > 0 && c->opt == MAN && (c-1)->opt == OPT)
+		if (comp > 0 && c->opt == MAN && (c-1)->opt == OPT)
 			error(MANDATORY_COMPONENT_CANNOT_FOLLOW_OPTIONAL_COMPONENTS);
 	}
 
@@ -340,24 +340,24 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 	// Exempt AIs whose value length is derived from the value (e.g. AI 23).
 	if ((*entry)->fnc1 == NO_FNC1 &&
 	    !((*entry)->ailen == 2 && gs1_aiPrefixHasDerivedLength((*entry)->aiFirst)))
-		for (part = 0; part < numparts; part++)
-			if (parts[part].min != parts[part].max || parts[part].opt == OPT)
+		for (comp = 0; comp < numcomps; comp++)
+			if (spec[comp].min != spec[comp].max || spec[comp].opt == OPT)
 				error(NO_FNC1_AI_MUST_BE_PREDEFINED_LENGTH);
 
 	// Total value length must fit the implementation limit that bounds the
 	// output lines (see OUTSTR_HRI)
-	for (part = 0, vlen = 0; part < numparts; part++)
-		vlen += parts[part].max;
+	for (comp = 0, vlen = 0; comp < numcomps; comp++)
+		vlen += spec[comp].max;
 	if (vlen > MAX_AI_VALUE_LEN)
 		error_v(AI_VALUE_LENGTH_EXCEEDS_IMPL, MAX_AI_VALUE_LEN);
 
-	// Share the previous entry's format if it is the same, otherwise store a new one after it
-	if (prevParts && sameComponents(prevParts, parts)) {
-		(*entry)->parts = prevParts;
+	// Share the previous entry's spec if it is the same, otherwise store a new one after it
+	if (prevSpec && sameComponents(prevSpec, spec)) {
+		(*entry)->spec = prevSpec;
 	} else {
-		const size_t slot = prevParts ? (size_t)((const struct formatSlot*)prevParts - partsStore) + 1 : 0;
-		memcpy(partsStore[slot].parts, parts, sizeof(parts));
-		(*entry)->parts = partsStore[slot].parts;
+		const size_t slot = prevSpec ? (size_t)((const struct specSlot*)prevSpec - specStore) + 1 : 0;
+		memcpy(specStore[slot].comps, spec, sizeof(spec));
+		(*entry)->spec = specStore[slot].comps;
 	}
 
 	// Read the key/value attributes until the title delimiter
@@ -452,55 +452,55 @@ fail:
 
 }
 
-// Point each run of entries at its format, given the entry that starts each run
-static void pointRuns(struct aiEntry* const entries, const size_t used, const struct formatSlot* const formats, const int16_t* const runStart, const size_t nformats) {
+// Point each run of entries at its spec, given the entry that starts each run
+static void pointRuns(struct aiEntry* const entries, const size_t used, const struct specSlot* const specs, const int16_t* const runStart, const size_t nspecs) {
 
 	size_t s, i;
 
-	for (s = 0; s < nformats; s++) {
-		const size_t runEnd = s + 1 < nformats ? (size_t)runStart[s + 1] : used;
+	for (s = 0; s < nspecs; s++) {
+		const size_t runEnd = s + 1 < nspecs ? (size_t)runStart[s + 1] : used;
 		for (i = (size_t)runStart[s]; i < runEnd; i++)
-			entries[i].parts = formats[s].parts;
+			entries[i].spec = specs[s].comps;
 	}
 
 }
 
-// Move the formats and their run starts into larger stores, re-pointing the entries to the moved formats
-static bool growFormats(struct formatSlot** const formats, int16_t** const runStart, size_t* const formatsCap, struct aiEntry* const entries, const size_t used) {
+// Move the specs and their run starts into larger stores, re-pointing the entries to the moved specs
+static bool growSpecs(struct specSlot** const specs, int16_t** const runStart, size_t* const specCap, struct aiEntry* const entries, const size_t used) {
 
-	struct formatSlot* const grown = GS1_ENCODERS_MALLOC(*formatsCap * 2 * sizeof(struct formatSlot));
-	int16_t* const grownRuns = GS1_ENCODERS_MALLOC(*formatsCap * 2 * sizeof(int16_t));
+	struct specSlot* const grown = GS1_ENCODERS_MALLOC(*specCap * 2 * sizeof(struct specSlot));
+	int16_t* const grownRuns = GS1_ENCODERS_MALLOC(*specCap * 2 * sizeof(int16_t));
 
 	if (!grown || !grownRuns) {
 		if (grown) GS1_ENCODERS_FREE(grown);
 		if (grownRuns) GS1_ENCODERS_FREE(grownRuns);
 		return false;
 	}
-	memcpy(grown, *formats, *formatsCap * sizeof(struct formatSlot));
-	memcpy(grownRuns, *runStart, *formatsCap * sizeof(int16_t));
-	pointRuns(entries, used, grown, grownRuns, *formatsCap);
-	GS1_ENCODERS_FREE(*formats);
+	memcpy(grown, *specs, *specCap * sizeof(struct specSlot));
+	memcpy(grownRuns, *runStart, *specCap * sizeof(int16_t));
+	pointRuns(entries, used, grown, grownRuns, *specCap);
+	GS1_ENCODERS_FREE(*specs);
 	GS1_ENCODERS_FREE(*runStart);
-	*formats = grown;
+	*specs = grown;
 	*runStart = grownRuns;
-	*formatsCap *= 2;
+	*specCap *= 2;
 	return true;
 
 }
 
 // A loaded AI table is a single allocation, freed through its first entry: the
-// entries, one for each AI or AI range, then the formats that they point to, one
+// entries, one for each AI or AI range, then the specs that they point to, one
 // for each run of consecutive entries having the same components
 // cppcheck-suppress staticFunction ; used by the syn fuzzer
 struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* const fp) {
 
 	// cppcheck-suppress unusedStructMember ; c exists only to offset x by the alignment
-	struct gs1_alignof_format { char c; struct formatSlot x; };	// Offset of x is a format's alignment, without C11's _Alignof
+	struct gs1_alignof_spec { char c; struct specSlot x; };	// Offset of x is a spec's alignment, without C11's _Alignof
 
 	char buf[MAX_SD_ENTRY_LEN + 2];		// fgets includes "\n\0"
-	size_t linenum, cap = AI_TABLE_INITIAL_CAPACITY, formatsCap = FORMAT_TABLE_INITIAL_CAPACITY, nformats = 0;
+	size_t linenum, cap = AI_TABLE_INITIAL_CAPACITY, specCap = SPEC_TABLE_INITIAL_CAPACITY, nspecs = 0;
 	struct aiEntry *entries, *pos;
-	struct formatSlot *formats = NULL;
+	struct specSlot *specs = NULL;
 	int16_t *runStart = NULL;
 
 	entries = GS1_ENCODERS_MALLOC(cap * sizeof(struct aiEntry));
@@ -510,9 +510,9 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 	entries[0].attrs = NULL;
 	entries[0].title = NULL;
 
-	formats = GS1_ENCODERS_MALLOC(formatsCap * sizeof(struct formatSlot));
-	runStart = GS1_ENCODERS_MALLOC(formatsCap * sizeof(int16_t));
-	if (!formats || !runStart)
+	specs = GS1_ENCODERS_MALLOC(specCap * sizeof(struct specSlot));
+	runStart = GS1_ENCODERS_MALLOC(specCap * sizeof(int16_t));
+	if (!specs || !runStart)
 		error(FAILED_TO_ALLOCATE_AI_TABLE);
 
 	pos = entries;
@@ -523,7 +523,7 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 			error_v(SYNTAX_DICTIONARY_LINE_EXCEEDS_IMPL, (int)linenum, MAX_SD_ENTRY_LEN);
 		buf[strcspn(buf, "\r\n")] = 0;		/* Chop linefeed and newline */
 
-		// Make room for an entry followed by the terminator, and for a new format
+		// Make room for an entry followed by the terminator, and for a new spec
 		if ((size_t)(pos - entries) + 1 >= cap) {
 			const size_t used = (size_t)(pos - entries);
 			struct aiEntry* const grown = GS1_ENCODERS_REALLOC(entries, cap * 2 * sizeof(struct aiEntry));
@@ -533,12 +533,12 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 			pos = entries + used;
 			cap *= 2;
 		}
-		if (nformats >= formatsCap && !growFormats(&formats, &runStart, &formatsCap, entries, (size_t)(pos - entries)))
+		if (nspecs >= specCap && !growSpecs(&specs, &runStart, &specCap, entries, (size_t)(pos - entries)))
 			error(FAILED_TO_ALLOCATE_AI_TABLE);
 
 		{
 			const struct aiEntry* const before = pos;
-			if (parseSyntaxDictionaryEntry(ctx, buf, entries, formats, &pos) < 0) {
+			if (parseSyntaxDictionaryEntry(ctx, buf, entries, specs, &pos) < 0) {
 				char errbuf[sizeof(ctx->errMsg)];
 				size_t len;
 				memcpy(errbuf, ctx->errMsg, sizeof(errbuf));
@@ -546,29 +546,29 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 				if (len > sizeof(ctx->errMsg) - 50) len = sizeof(ctx->errMsg) - 50;
 				error_v(SYNTAX_DICTIONARY_LINE_ERROR, (int)linenum, (int)len, errbuf);
 			}
-			if (pos != before && (nformats == 0 || before->parts != formats[nformats - 1].parts))
-				runStart[nformats++] = (int16_t)(before - entries);	// The entry starts a run with a new format
+			if (pos != before && (nspecs == 0 || before->spec != specs[nspecs - 1].comps))
+				runStart[nspecs++] = (int16_t)(before - entries);	// The entry starts a run with a new spec
 		}
 		assert((size_t)(pos - entries) < AI_TABLE_MAX_ENTRIES);
 		linenum++;
 	}
 
-	// Resize to the entries and terminator, followed by the formats that they are re-pointed to
+	// Resize to the entries and terminator, followed by the specs that they are re-pointed to
 	{
-		const size_t align = offsetof(struct gs1_alignof_format, x);
+		const size_t align = offsetof(struct gs1_alignof_spec, x);
 		const size_t used = (size_t)(pos - entries);
-		const size_t formatsAt = ((used + 1) * sizeof(struct aiEntry) + align - 1) / align * align;
-		struct formatSlot *tail;
-		struct aiEntry* const table = GS1_ENCODERS_REALLOC(entries, formatsAt + nformats * sizeof(struct formatSlot));
+		const size_t specsAt = ((used + 1) * sizeof(struct aiEntry) + align - 1) / align * align;
+		struct specSlot *tail;
+		struct aiEntry* const table = GS1_ENCODERS_REALLOC(entries, specsAt + nspecs * sizeof(struct specSlot));
 
 		if (!table)
 			error(FAILED_TO_ALLOCATE_AI_TABLE);
 		entries = table;
-		tail = (struct formatSlot*)(void*)((char*)table + formatsAt);
-		memcpy(tail, formats, nformats * sizeof(struct formatSlot));
-		pointRuns(entries, used, tail, runStart, nformats);
+		tail = (struct specSlot*)(void*)((char*)table + specsAt);
+		memcpy(tail, specs, nspecs * sizeof(struct specSlot));
+		pointRuns(entries, used, tail, runStart, nspecs);
 	}
-	GS1_ENCODERS_FREE(formats);
+	GS1_ENCODERS_FREE(specs);
 	GS1_ENCODERS_FREE(runStart);
 
 	return entries;
@@ -578,8 +578,8 @@ fail:
 		gs1_freeSyntaxDictionaryEntries(ctx, entries);
 		GS1_ENCODERS_FREE(entries);
 	}
-	if (formats)
-		GS1_ENCODERS_FREE(formats);
+	if (specs)
+		GS1_ENCODERS_FREE(specs);
 	if (runStart)
 		GS1_ENCODERS_FREE(runStart);
 	return NULL;
@@ -637,7 +637,7 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 
 	struct testTable {
 		struct aiEntry entries[12];
-		struct formatSlot formats[12];
+		struct specSlot specs[12];
 	};
 	int16_t numOut, expectOut = 0;
 	size_t i, j, k;
@@ -661,7 +661,7 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 	strcpy(buf, sdEntry);
 
 	ctx->err = gs1_encoder_eNO_ERROR;
-	numOut = (int16_t)parseSyntaxDictionaryEntry(ctx, buf, out, table->formats, &tmp);
+	numOut = (int16_t)parseSyntaxDictionaryEntry(ctx, buf, out, table->specs, &tmp);
 
 	if (!expectSuccess) {
 		TEST_CHECK(numOut == -1);
@@ -692,13 +692,13 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 		TEST_CHECK(out[i].aiLastDigit == expectedAIentries[i].aiLastDigit);
 		TEST_CHECK(out[i].fnc1 == expectedAIentries[i].fnc1);
 		TEST_CHECK(out[i].dlDataAttr == expectedAIentries[i].dlDataAttr);
-		assert(out[i].parts && expectedAIentries[i].parts);	// Set for every parsed and expected entry
-		for (j = 0; j < MAX_PARTS; j++) {
-			TEST_CHECK(out[i].parts[j].cset == expectedAIentries[i].parts[j].cset);
-			TEST_CHECK(out[i].parts[j].min  == expectedAIentries[i].parts[j].min );
-			TEST_CHECK(out[i].parts[j].max  == expectedAIentries[i].parts[j].max );
+		assert(out[i].spec && expectedAIentries[i].spec);	// Set for every parsed and expected entry
+		for (j = 0; j < MAX_SPEC_COMPONENTS; j++) {
+			TEST_CHECK(out[i].spec[j].cset == expectedAIentries[i].spec[j].cset);
+			TEST_CHECK(out[i].spec[j].min  == expectedAIentries[i].spec[j].min );
+			TEST_CHECK(out[i].spec[j].max  == expectedAIentries[i].spec[j].max );
 			for (k = 0; k < MAX_LINTERS; k++)
-				TEST_CHECK(out[i].parts[j].linters[k] == expectedAIentries[i].parts[j].linters[k]);
+				TEST_CHECK(out[i].spec[j].linters[k] == expectedAIentries[i].spec[j].linters[k]);
 		}
 		TEST_CHECK(strcmp(out[i].attrs, expectedAIentries[i].attrs) == 0);
 		TEST_CHECK(strcmp(out[i].title, expectedAIentries[i].title) == 0);
@@ -1089,7 +1089,7 @@ void test_syn_attrTemplateForm(void) {
 	};
 	gs1_encoder* ctx;
 	struct aiEntry sd[2];
-	struct formatSlot formats[2];
+	struct specSlot specs[2];
 	char buf[64];
 	size_t i;
 
@@ -1100,7 +1100,7 @@ void test_syn_attrTemplateForm(void) {
 		int numOut;
 		struct aiEntry *pos = sd;
 		snprintf(buf, sizeof(buf), "01  N14,csum  ex=%s", cases[i].pat);
-		numOut = parseSyntaxDictionaryEntry(ctx, buf, sd, formats, &pos);
+		numOut = parseSyntaxDictionaryEntry(ctx, buf, sd, specs, &pos);
 		TEST_CHECK((numOut > 0) == cases[i].valid);
 		TEST_MSG("pattern '%s' expected valid=%d got numOut=%d (err: %s)",
 			 cases[i].pat, cases[i].valid, numOut, ctx->errMsg);
@@ -1138,7 +1138,7 @@ void test_syn_allocFailures(void) {
 	test_alloc_fail_at = 0;
 
 	/*
-	 *  Each allocation of a load that grows the entries and the formats fails cleanly
+	 *  Each allocation of a load that grows the entries and the specs fails cleanly
 	 *
 	 */
 	fp = fopen(path, "w");
@@ -1161,7 +1161,7 @@ void test_syn_allocFailures(void) {
 				   (ctx->err == gs1_encoder_eSYNTAX_DICTIONARY_LINE_ERROR && strstr(ctx->errMsg, "Failed to allocate") != NULL));
 			TEST_MSG("Got err: %d (%s)", ctx->err, ctx->errMsg);
 		}
-		TEST_CHECK(i > 15);				// Entries, formats, 12 strings, growth and the final resize
+		TEST_CHECK(i > 15);				// Entries, specs, 12 strings, growth and the final resize
 		gs1_freeSyntaxDictionaryEntries(ctx, sd);
 		GS1_ENCODERS_FREE(sd);
 	}
@@ -1183,7 +1183,7 @@ void test_syn_loadGrowth(void) {
 	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
 	assert(ctx);
 
-	// Many more entries and formats than the initial capacities, with no two consecutive entries sharing a format
+	// Many more entries and specs than the initial capacities, with no two consecutive entries sharing a spec
 	fp = fopen(path, "w");
 	TEST_ASSERT(fp != NULL);
 	if (!fp) { gs1_encoder_free(ctx); return; }
@@ -1201,13 +1201,13 @@ void test_syn_loadGrowth(void) {
 		snprintf(expect, sizeof(expect), "T%d", ai);
 		TEST_CHECK(e->ailen == 3 && memcmp(e->aiFirst, expect + 1, 3) == 0 && e->aiLastDigit == expect[3]);
 		TEST_CHECK(strcmp(e->title, expect) == 0);
-		TEST_CHECK(e->parts[0].cset == (ai % 2 ? cset_N : cset_X) && e->parts[0].max == (ai % 2 ? 1 : 9));
-		TEST_CHECK(e->parts[1].cset == cset_none);
-		TEST_CHECK(e->parts == sd[0].parts + (ai - 100) * MAX_PARTS);	// The formats follow the entries in order
+		TEST_CHECK(e->spec[0].cset == (ai % 2 ? cset_N : cset_X) && e->spec[0].max == (ai % 2 ? 1 : 9));
+		TEST_CHECK(e->spec[1].cset == cset_none);
+		TEST_CHECK(e->spec == sd[0].spec + (ai - 100) * MAX_SPEC_COMPONENTS);	// The specs follow the entries in order
 	}
 	TEST_CASE_("Terminator");
 	TEST_CHECK(*sd[800].aiFirst == '\0');
-	TEST_CHECK((const void*)sd[0].parts >= (const void*)&sd[801]);
+	TEST_CHECK((const void*)sd[0].spec >= (const void*)&sd[801]);
 	gs1_freeSyntaxDictionaryEntries(ctx, sd);
 	GS1_ENCODERS_FREE(sd);
 
@@ -1217,11 +1217,11 @@ void test_syn_loadGrowth(void) {
 }
 
 
-void test_syn_sharedFormats(void) {
+void test_syn_sharedSpecs(void) {
 
 	static const struct {
 		const char *line;
-		int format;
+		int spec;
 	} lines[] = {
 		{ "01  N14,csum  # A",       0 },
 		{ "02  N14,csum  # B",       0 },	// Same as previous
@@ -1236,7 +1236,7 @@ void test_syn_sharedFormats(void) {
 	gs1_encoder* ctx;
 	char buf[64];
 	struct aiEntry out[10];
-	struct formatSlot formats[10];
+	struct specSlot specs[10];
 	struct aiEntry *pos;
 	size_t i;
 
@@ -1248,8 +1248,8 @@ void test_syn_sharedFormats(void) {
 	for (i = 0; i < SIZEOF_ARRAY(lines); i++) {
 		TEST_CASE(lines[i].line);
 		strcpy(buf, lines[i].line);
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == (int)i + 1);
-		TEST_CHECK(out[i].parts == formats[lines[i].format].parts);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == (int)i + 1);
+		TEST_CHECK(out[i].spec == specs[lines[i].spec].comps);
 	}
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
 
@@ -1263,7 +1263,7 @@ void test_syn_strdupFailures(void) {
 	gs1_encoder* ctx;
 	char buf[256];
 	struct aiEntry out[10];
-	struct formatSlot formats[10];
+	struct specSlot specs[10];
 	struct aiEntry *pos;
 
 	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
@@ -1274,7 +1274,7 @@ void test_syn_strdupFailures(void) {
 	pos = out;
 	strcpy(buf, "90  X..30");
 	test_alloc_fail_at = 2;
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE);
 	test_alloc_fail_at = 0;
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
@@ -1284,7 +1284,7 @@ void test_syn_strdupFailures(void) {
 	pos = out;
 	strcpy(buf, "91-99  X..30  # TITLE");
 	test_alloc_fail_at = 1;
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_ATTRS);
 	test_alloc_fail_at = 0;
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
@@ -1294,7 +1294,7 @@ void test_syn_strdupFailures(void) {
 	pos = out;
 	strcpy(buf, "91-99  X..30  # TITLE");
 	test_alloc_fail_at = 2;
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE);
 	test_alloc_fail_at = 0;
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
@@ -1401,16 +1401,16 @@ void test_syn_dictionaryOrder(void) {
 	// Entry level: each AI must lexically exceed its predecessor
 	{
 		struct aiEntry out[10];
-		struct formatSlot formats[10];
+		struct specSlot specs[10];
 		struct aiEntry *pos;
 		char buf[32];
 
 		memset(out, 0, sizeof(out));
 		pos = out;
 		strcpy(buf, "99  X..30  # A");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == 1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == 1);
 		strcpy(buf, "01  N14,csum  # B");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == -1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == -1);
 		TEST_CHECK(ctx->err == gs1_encoder_eAIS_MUST_BE_IN_ASCENDING_ORDER);
 		gs1_freeSyntaxDictionaryEntries(ctx, out);
 	}
@@ -1418,29 +1418,29 @@ void test_syn_dictionaryOrder(void) {
 	// AIs of differing length: an AI precedes any longer AI that it prefixes
 	{
 		struct aiEntry out[10];
-		struct formatSlot formats[10];
+		struct specSlot specs[10];
 		struct aiEntry *pos;
 		char buf[32];
 
 		memset(out, 0, sizeof(out));
 		pos = out;
 		strcpy(buf, "011  N3  # A");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == 1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == 1);
 		strcpy(buf, "01  N14  # B");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == -1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == -1);
 		TEST_CHECK(ctx->err == gs1_encoder_eAIS_MUST_BE_IN_ASCENDING_ORDER);
 		gs1_freeSyntaxDictionaryEntries(ctx, out);
 
 		memset(out, 0, sizeof(out));
 		pos = out;
 		strcpy(buf, "01  N14  # A");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == 1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == 1);
 		strcpy(buf, "011  N3  # B");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == 2);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == 2);
 		strcpy(buf, "02  N3  # C");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == 3);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == 3);
 		strcpy(buf, "0199  N3  # D");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, formats, &pos) == -1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, specs, &pos) == -1);
 		TEST_CHECK(ctx->err == gs1_encoder_eAIS_MUST_BE_IN_ASCENDING_ORDER);
 		gs1_freeSyntaxDictionaryEntries(ctx, out);
 	}

@@ -2290,10 +2290,10 @@ void test_api_allocFailures(void) {
 	 *  (with no fallback, so each failure surfaces as init failure):
 	 *    1: ctx malloc in gs1_encoder_init_ex
 	 *    2: entries malloc in gs1_loadSyntaxDictionaryFromFile
-	 *    3: formats malloc in gs1_loadSyntaxDictionaryFromFile
+	 *    3: specs malloc in gs1_loadSyntaxDictionaryFromFile
 	 *    4: first gs1_strdup_alloc — attrs
 	 *    5..N: further title/attrs strdups for each AI entry, interleaved
-	 *          with growth of the entries and formats, then the final resize
+	 *          with growth of the entries and specs, then the final resize
 	 *    N+1: dlKeyQualifiers initial malloc
 	 *    N+2..: addDLkeyQualifiers allocs
 	 *
@@ -2317,7 +2317,7 @@ void test_api_allocFailures(void) {
 		TEST_CHECK(ctx == NULL);
 		test_alloc_fail_at = 0;
 
-		/* Alloc 3: formats malloc failure in gs1_loadSyntaxDictionaryFromFile */
+		/* Alloc 3: specs malloc failure in gs1_loadSyntaxDictionaryFromFile */
 		test_alloc_fail_at = 3;
 		ctx = gs1_encoder_init_ex(NULL, &opts);
 		TEST_CHECK(ctx == NULL);

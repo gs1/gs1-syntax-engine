@@ -126,7 +126,7 @@ TEST_LIST = {
     { "syn_attrTemplateForm", test_syn_attrTemplateForm },
     { "syn_allocFailures", test_syn_allocFailures },
     { "syn_loadGrowth", test_syn_loadGrowth },
-    { "syn_sharedFormats", test_syn_sharedFormats },
+    { "syn_sharedSpecs", test_syn_sharedSpecs },
     { "syn_cannotReadFile", test_syn_cannotReadFile },
     { "syn_strdupFailures", test_syn_strdupFailures },
     { "syn_lineTooLong", test_syn_lineTooLong },

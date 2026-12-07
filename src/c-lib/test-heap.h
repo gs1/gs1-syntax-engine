@@ -38,8 +38,8 @@ static inline int test_should_fail(void) {
 /* Force early realloc in gs1_populateDLkeyQualifiers */
 #define DL_KEY_QUALIFIER_INITIAL_CAPACITY 2
 
-/* Force a loaded Syntax Dictionary's entries and formats to grow */
+/* Force a loaded Syntax Dictionary's entries and specs to grow */
 #define AI_TABLE_INITIAL_CAPACITY 2
-#define FORMAT_TABLE_INITIAL_CAPACITY 1
+#define SPEC_TABLE_INITIAL_CAPACITY 1
 
 #endif

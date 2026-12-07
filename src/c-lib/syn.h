@@ -45,7 +45,7 @@ void test_syn_parseSyntaxDictionaryEntry(void);
 void test_syn_attrTemplateForm(void);
 void test_syn_allocFailures(void);
 void test_syn_loadGrowth(void);
-void test_syn_sharedFormats(void);
+void test_syn_sharedSpecs(void);
 void test_syn_cannotReadFile(void);
 void test_syn_strdupFailures(void);
 void test_syn_lineTooLong(void);

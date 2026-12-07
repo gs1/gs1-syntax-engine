@@ -267,20 +267,20 @@ __ATTR_PURE bool gs1_aiPrefixHasDerivedLength(const char* const ai) {
  * to be "vivified" if PermitUnknownAIs is enabled
  *
  */
-static const struct aiComponent fmt_unknownVL[] = { PART( X,1,MAX_AI_VALUE_LEN,MAN,_,_,_ ), PARTS_END };
-static const struct aiComponent fmt_unknown13[] = { PART( X,13,13,MAN,_,_,_ ), PARTS_END };
-static const struct aiComponent fmt_unknown6[]  = { PART( X,6,6,MAN,_,_,_ ), PARTS_END };
+static const struct aiComponent spec_unknownVL[] = { COMP( X,1,MAX_AI_VALUE_LEN,MAN,_,_,_ ), SPEC_END };
+static const struct aiComponent spec_unknown13[] = { COMP( X,13,13,MAN,_,_,_ ), SPEC_END };
+static const struct aiComponent spec_unknown6[]  = { COMP( X,6,6,MAN,_,_,_ ), SPEC_END };
 
 static const struct aiEntry unknownAI =
-	AI_ENTRY( ""    , '\0', DO_FNC1, XX_DATA_ATTR, fmt_unknownVL, "", "UNKNOWN" );
+	AI_ENTRY( ""    , '\0', DO_FNC1, XX_DATA_ATTR, spec_unknownVL, "", "UNKNOWN" );
 static const struct aiEntry unknownAI3 =
-	AI_ENTRY( "XXX" , 'X', DO_FNC1, XX_DATA_ATTR, fmt_unknownVL, "", "UNKNOWN" );
+	AI_ENTRY( "XXX" , 'X', DO_FNC1, XX_DATA_ATTR, spec_unknownVL, "", "UNKNOWN" );
 static const struct aiEntry unknownAI4 =
-	AI_ENTRY( "XXXX", 'X', DO_FNC1, XX_DATA_ATTR, fmt_unknownVL, "", "UNKNOWN" );
+	AI_ENTRY( "XXXX", 'X', DO_FNC1, XX_DATA_ATTR, spec_unknownVL, "", "UNKNOWN" );
 static const struct aiEntry unknownAI3fixed13 =
-	AI_ENTRY( "XXX" , 'X', NO_FNC1, XX_DATA_ATTR, fmt_unknown13, "", "UNKNOWN" );
+	AI_ENTRY( "XXX" , 'X', NO_FNC1, XX_DATA_ATTR, spec_unknown13, "", "UNKNOWN" );
 static const struct aiEntry unknownAI4fixed6 =
-	AI_ENTRY( "XXXX", 'X', NO_FNC1, XX_DATA_ATTR, fmt_unknown6,  "", "UNKNOWN" );
+	AI_ENTRY( "XXXX", 'X', NO_FNC1, XX_DATA_ATTR, spec_unknown6,  "", "UNKNOWN" );
 
 
 /*
@@ -558,7 +558,7 @@ void gs1_sortAIs(gs1_encoder* const ctx) {
  */
 static size_t validate_ai_val(gs1_encoder* const ctx, const char* const ai, const struct aiEntry* const entry, const char* const start, const char* const end) {
 
-	const struct aiComponent *part;
+	const struct aiComponent *comp;
 	const char *p = start, *r = end;
 
 	assert(ctx);
@@ -574,21 +574,21 @@ static size_t validate_ai_val(gs1_encoder* const ctx, const char* const ai, cons
 		return 0;
 	}
 
-	for (part = entry->parts; part->cset; part++) {
+	for (comp = entry->spec; comp->cset; comp++) {
 
 		gs1_linter_t cset_linter;
 		const gs1_linter_t *l;
 		size_t complen = (size_t)(r-p);		// Until given FNC1 or end...
 
-		if (part->max < r-p)
-			complen = part->max;		// ... reduced to max length of component
+		if (comp->max < r-p)
+			complen = comp->max;		// ... reduced to max length of component
 
 		DEBUG_PRINT("    Validating component: %.*s\n", (int)complen, p);
 
-		if (part->opt == OPT && complen == 0)	// Nothing to be done for an empty optional component
+		if (comp->opt == OPT && complen == 0)	// Nothing to be done for an empty optional component
 			continue;
 
-		if (complen < part->min) {
+		if (complen < comp->min) {
 			SET_ERR_V(AI_DATA_HAS_INCORRECT_LENGTH, (int)entry->ailen, ai);
 			return 0;
 		}
@@ -598,7 +598,7 @@ static size_t validate_ai_val(gs1_encoder* const ctx, const char* const ai, cons
 		 *  the component
 		 *
 		 */
-		switch (part->cset) {
+		switch (comp->cset) {
 			case cset_N: cset_linter = gs1_lint_csetnumeric; break;
 			case cset_X: cset_linter = gs1_lint_cset82; break;
 			case cset_Y: cset_linter = gs1_lint_cset39; break;
@@ -634,7 +634,7 @@ static size_t validate_ai_val(gs1_encoder* const ctx, const char* const ai, cons
 
 				return 0;
 			}
-			l = (l == &cset_linter) ? &(part->linters[0]) : l+1;
+			l = (l == &cset_linter) ? &(comp->linters[0]) : l+1;
 
 		} while (*l);
 
@@ -652,15 +652,15 @@ static size_t validate_ai_val(gs1_encoder* const ctx, const char* const ai, cons
  *
  */
 static inline __ATTR_PURE size_t aiEntryMinLength(const struct aiEntry* const entry) {
-	const struct aiComponent *part;
+	const struct aiComponent *comp;
 	size_t l;
-	for (part = entry->parts, l = 0; part->cset; l+= (part->opt == MAN ? part->min : 0), part++);
+	for (comp = entry->spec, l = 0; comp->cset; l+= (comp->opt == MAN ? comp->min : 0), comp++);
 	return l;
 }
 static inline __ATTR_PURE size_t aiEntryMaxLength(const struct aiEntry* const entry) {
-	const struct aiComponent *part;
+	const struct aiComponent *comp;
 	size_t l;
-	for (part = entry->parts, l = 0; part->cset; l+= part->max, part++);
+	for (comp = entry->spec, l = 0; comp->cset; l+= comp->max, comp++);
 	return l;
 }
 
@@ -817,19 +817,19 @@ fail:
 
 
 // Value length the parser consumes for a NO_FNC1 AI: derived from the value
-// where the AI has a derived length (e.g. retired AI 23), else sum of part max.
+// where the AI has a derived length (e.g. retired AI 23), else sum of component maxima.
 static __ATTR_PURE size_t aiPredefinedLength(const struct aiEntry *const entry,
 					     const char *const ai, const char *const value) {
 
 	const derived_length_t derived = entry->ailen == 2 ? aiDerivedLengthFn(ai) : NULL;	// The AI itself, since a two-digit range spans prefixes
-	const struct aiComponent *part;
+	const struct aiComponent *comp;
 	size_t total = 0;
 
 	if (derived)
 		return derived(value);
 
-	for (part = entry->parts; part->cset; part++)
-		total += part->max;
+	for (comp = entry->spec; comp->cset; comp++)
+		total += comp->max;
 	return total;
 
 }
@@ -1525,13 +1525,13 @@ void test_ai_embeddedVsLoadedTable(void) {
 		TEST_CHECK(e->aiLastDigit == l->aiLastDigit);
 		TEST_CHECK(e->fnc1 == l->fnc1);
 		TEST_CHECK(e->dlDataAttr == l->dlDataAttr);
-		TEST_CHECK(l == sd || (l->parts == l[-1].parts) == (e->parts == e[-1].parts));	// Shares the previous entry's format alike
+		TEST_CHECK(l == sd || (l->spec == l[-1].spec) == (e->spec == e[-1].spec));	// Shares the previous entry's spec alike
 		TEST_CHECK(strcmp(e->attrs, l->attrs) == 0);
 		assert(strlen(l->title) <= MAX_AI_TITLE_LEN);
 		asciiTitle(title, l->title);
 		TEST_CHECK(strcmp(e->title, title) == 0);
-		for (p = 0; p < MAX_PARTS; p++) {
-			const struct aiComponent *ep = &e->parts[p], *lp = &l->parts[p];
+		for (p = 0; p < MAX_SPEC_COMPONENTS; p++) {
+			const struct aiComponent *ep = &e->spec[p], *lp = &l->spec[p];
 			TEST_CHECK(ep->cset == lp->cset);
 			TEST_MSG("Component %d", p);
 			if (ep->cset == cset_none || lp->cset == cset_none)

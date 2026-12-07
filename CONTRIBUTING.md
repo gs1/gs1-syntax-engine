@@ -346,24 +346,24 @@ compiled code.
 ### Embedded AI Table
 
 The embedded AI table (`aitable.inc`) uses a macro-based DSL for compile-time
-initialization. Each distinct format is defined once, as a sequence of
-components named after its specification, and is shared by every AI having
-that format. Like the Syntax Dictionary, the table has one entry for each AI or
+initialization. Each distinct format specification ("spec") is defined once,
+as a sequence of components named after it, and is shared by every AI having
+that spec. Like the Syntax Dictionary, the table has one entry for each AI or
 range of AIs, giving the first AI and the final digit of the last:
 
 ```c
-static const struct aiComponent fmt_N14_csum_gcppos2[] = { PART( N,14,14,MAN,csum,gcppos2,_ ), PARTS_END };
+static const struct aiComponent spec_N14_csum_gcppos2[] = { COMP( N,14,14,MAN,csum,gcppos2,_ ), SPEC_END };
 ...
-AI_ENTRY( "01",   '1', NO_FNC1, DL_DATA_ATTR, fmt_N14_csum_gcppos2, "ex=255,37 dlpkey=22,10,21|235", "GTIN" ),
+AI_ENTRY( "01",   '1', NO_FNC1, DL_DATA_ATTR, spec_N14_csum_gcppos2, "ex=255,37 dlpkey=22,10,21|235", "GTIN" ),
 ...
-AI_ENTRY( "3100", '5', NO_FNC1, DL_DATA_ATTR, fmt_N6, "req=01,02 ex=310n", "NET WEIGHT (kg)" ),
+AI_ENTRY( "3100", '5', NO_FNC1, DL_DATA_ATTR, spec_N6, "req=01,02 ex=310n", "NET WEIGHT (kg)" ),
 ```
 
 Techniques used:
 
 - **Token concatenation**: `cset_##c` and `gs1_lint_##l0` convert symbolic names (e.g., `N`, `csum`) into C identifiers (`cset_N`, `gs1_lint_csum`)
-- **Shared formats and ranges**: about 70 distinct formats serve over 500 AIs in about 220 entries, so storing each once keeps the table small
-- **Self-documenting constants and names**: `DO_FNC1`, `NO_FNC1`, `MAN`, `OPT` and the format names make entries readable
+- **Shared specs and ranges**: about 70 distinct specs serve over 500 AIs in about 220 entries, so storing each once keeps the table small
+- **Self-documenting constants and names**: `DO_FNC1`, `NO_FNC1`, `MAN`, `OPT` and the spec names make entries readable
 - **Compile-time length**: `sizeof(ai) - 1` calculates AI string length without runtime cost
 - **Static initialization**: The entire table is initialized at compile time with zero runtime parsing
 
@@ -377,9 +377,9 @@ the two lists agree.
 
 A table entry describes the syntax of each AI in its range, so code that needs
 a particular AI takes it from the AI data rather than from the entry. A loaded
-Syntax Dictionary stores a format once for each run of consecutive entries
-having it, which is cheaper to find than a format shared by every entry, as in
-the embedded table. The loader grows the entries and formats to fit the
+Syntax Dictionary stores a spec once for each run of consecutive entries
+having it, which is cheaper to find than a spec shared by every entry, as in
+the embedded table. The loader grows the entries and specs to fit the
 dictionary, then resizes them into a single allocation.
 `test_ai_embeddedVsLoadedTable` checks that the embedded table matches the
 vendored Syntax Dictionary as loaded.

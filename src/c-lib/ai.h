@@ -42,7 +42,7 @@
  * One more that last entry since we NULL terminate.
  *
  */
-#define MAX_PARTS (5 + 1)		/* Currently AI (8001) = N4 N5 N3 N1 N1            */
+#define MAX_SPEC_COMPONENTS (5 + 1)		/* Currently AI (8001) = N4 N5 N3 N1 N1            */
 #define MAX_LINTERS (3 + 1)		/* Currently AI (8014) = csumalpha,gcppos1,hasnondigit */
 
 
@@ -81,7 +81,7 @@ struct aiEntry {
 	uint8_t ailen;				// Length of each AI of the range
 	bool fnc1;				// FNC1 required as a separator
 	uint8_t dlDataAttr;			// Permitted as a GS1 DL URI data attribute
-	const struct aiComponent *parts;	// Format specification components, ending with cset_none; shared by AIs of the same format
+	const struct aiComponent *spec;	// Format specification: components ending with cset_none; shared by AIs having the same spec
 	const char *attrs;			// Key-value pair attributes, e.g. req, ex, etc.
 	const char *title;			// Data title
 };
@@ -130,16 +130,16 @@ struct validationEntry {
 #define OPT true
 
 
-#define PART(c, mn, mx, o, l0, l1, l2) \
+#define COMP(c, mn, mx, o, l0, l1, l2) \
 	{ .cset = cset_##c, .min = mn, .max = mx, .opt = o, .linters = { gs1_lint_##l0, gs1_lint_##l1, gs1_lint_##l2, NULL } }
-#define PARTS_END { .cset = cset_none }
-#define AI_ENTRY(a, z, f, d, p, k, t) {				\
+#define SPEC_END { .cset = cset_none }
+#define AI_ENTRY(a, z, f, d, s, k, t) {				\
 		.aiFirst = a,					\
 		.aiLastDigit = z,				\
 		.ailen = (uint8_t)(sizeof(a) - 1),		\
 		.fnc1 = f,					\
 		.dlDataAttr = d,				\
-		.parts = p,					\
+		.spec = s,					\
 		.attrs = k,					\
 		.title = t,					\
 	}
@@ -151,9 +151,9 @@ struct validationEntry {
 // Entry with an inline format specification, e.g. N,6,6,MAN,yymmd0,_,_ for each component
 #define AI_ENTRY_SPEC_VA(a, z, f, d, c1,mn1,mx1,o1,l00,l01,l02, c2,mn2,mx2,o2,l10,l11,l12, c3,mn3,mx3,o3,l20,l21,l22, c4,mn4,mx4,o4,l30,l31,l32, c5,mn5,mx5,o5,l40,l41,l42, k, t)	\
 	AI_ENTRY(a, z, f, d, ((const struct aiComponent[]){							\
-		PART(c1,mn1,mx1,o1,l00,l01,l02), PART(c2,mn2,mx2,o2,l10,l11,l12),				\
-		PART(c3,mn3,mx3,o3,l20,l21,l22), PART(c4,mn4,mx4,o4,l30,l31,l32),				\
-		PART(c5,mn5,mx5,o5,l40,l41,l42), PARTS_END }), k, t)
+		COMP(c1,mn1,mx1,o1,l00,l01,l02), COMP(c2,mn2,mx2,o2,l10,l11,l12),				\
+		COMP(c3,mn3,mx3,o3,l20,l21,l22), COMP(c4,mn4,mx4,o4,l30,l31,l32),				\
+		COMP(c5,mn5,mx5,o5,l40,l41,l42), SPEC_END }), k, t)
 #define PASS_ON(...) __VA_ARGS__
 #define AI_ENTRY_SPEC(...) PASS_ON(AI_ENTRY_SPEC_VA(__VA_ARGS__))
 #define __ 0,0,0,0,_,_,_		/* Unused component placeholder instead of e.g. X,1,30,MAN,csum,gcppos1 */

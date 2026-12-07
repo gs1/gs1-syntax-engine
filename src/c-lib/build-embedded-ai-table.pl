@@ -11,7 +11,7 @@
 use strict;
 
 
-use constant NUM_PARTS => 5;
+use constant NUM_COMPONENTS => 5;
 use constant NUM_LINTERS => 3;
 
 
@@ -102,7 +102,7 @@ my $entry_rx = qr/
 
 my @dl_key_qualifiers;
 
-my %formats;
+my %specs;
 my @entries;
 
 while (<>) {
@@ -120,11 +120,11 @@ while (<>) {
     my $keyvals = $+{keyvals} || '';
     my $title = $+{title} || '';
 
-    # Components are emitted once per distinct format, named after its
-    # specification, e.g. N6_yymmd0__N8o_yyyymmd0, and shared by its AIs
-    my @parts = split(/\s+/, $spec, NUM_PARTS);
+    # Components are emitted once per distinct spec, named after it,
+    # e.g. N6_yymmd0__N8o_yyyymmd0, and shared by its AIs
+    my @comps = split(/\s+/, $spec, NUM_COMPONENTS);
     my (@names, @defs);
-    foreach (@parts) {
+    foreach (@comps) {
 
         (my $cset, my $linters) = split(',', $_, 2);
 
@@ -139,12 +139,12 @@ while (<>) {
         push @names, join('_', $cset . ($min == $max ? $min : "${min}_$max") . ($opt ? 'o' : ''), @linters);
 
         $#linters = NUM_LINTERS - 1;
-        push @defs, sprintf('PART( %s,%2d,%2d,%s,%s )', $cset, $min, $max, $opt ? 'OPT' : 'MAN',
+        push @defs, sprintf('COMP( %s,%2d,%2d,%s,%s )', $cset, $min, $max, $opt ? 'OPT' : 'MAN',
             join(',', map { defined $_ ? $_ : '_' } @linters));
 
     }
-    my $format = 'fmt_' . join('__', @names);
-    $formats{$format} = [ @defs ];
+    my $name = 'spec_' . join('__', @names);
+    $specs{$name} = [ @defs ];
 
     $ais = "$ais-$ais" if $ais !~ /-/;
     (my $aimin, my $aimax) = $ais =~ /^(\d+)-(\d+)$/;
@@ -175,20 +175,20 @@ while (<>) {
     $title =~ s/³/^3/;
     $title = sprintf("%-27s", "\"$title\"");
 
-    push @entries, [ sprintf('%-6s', "\"$aimin\""), "'" . substr($aimax, -1) . "'", $fnc1, $dlDataAttr, "$format,", $keyvals, $title ];
+    push @entries, [ sprintf('%-6s', "\"$aimin\""), "'" . substr($aimax, -1) . "'", $fnc1, $dlDataAttr, "$name,", $keyvals, $title ];
 
 }
 
-# Align the formats into columns, in natural order, e.g. X1_2 before X1_10
+# Align the specs into columns, in natural order, e.g. X1_2 before X1_10
 sub natural { (my $k = shift) =~ s/(\d+)/sprintf('%03d', $1)/ge; return $k; }
-my ($namewidth, $partwidth) = (0, 0);
-foreach (keys %formats) {
+my ($namewidth, $compwidth) = (0, 0);
+foreach (keys %specs) {
     $namewidth = length($_) if length($_) > $namewidth;
-    foreach (@{$formats{$_}}) { $partwidth = length($_) if length($_) > $partwidth; }
+    foreach (@{$specs{$_}}) { $compwidth = length($_) if length($_) > $compwidth; }
 }
-foreach (sort { natural($a) cmp natural($b) } keys %formats) {
+foreach (sort { natural($a) cmp natural($b) } keys %specs) {
     printf("static const struct aiComponent %-${namewidth}s = { %s };\n", "$_\[\]",
-        join('', map { sprintf("%-*s", $partwidth + 2, "$_,") } @{$formats{$_}}) . 'PARTS_END');
+        join('', map { sprintf("%-*s", $compwidth + 2, "$_,") } @{$specs{$_}}) . 'SPEC_END');
 }
 
 print "\n";

@@ -129,24 +129,24 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 			__builtin_trap();
 		}
 
-		for (p = 0; p < MAX_PARTS && e->parts[p].cset != cset_none; p++) {
+		for (p = 0; p < MAX_SPEC_COMPONENTS && e->spec[p].cset != cset_none; p++) {
 
-			if (e->parts[p].min > e->parts[p].max) {
-				fprintf(stderr, "\nmin=%d > max=%d in part %d of AI '%.*s'\n",
-					e->parts[p].min, e->parts[p].max, p, e->ailen, e->aiFirst);
+			if (e->spec[p].min > e->spec[p].max) {
+				fprintf(stderr, "\nmin=%d > max=%d in component %d of AI '%.*s'\n",
+					e->spec[p].min, e->spec[p].max, p, e->ailen, e->aiFirst);
 				__builtin_trap();
 			}
 
-			if (e->parts[p].cset > cset_Z) {
-				fprintf(stderr, "\ncset=%d invalid in part %d of AI '%.*s'\n",
-					e->parts[p].cset, p, e->ailen, e->aiFirst);
+			if (e->spec[p].cset > cset_Z) {
+				fprintf(stderr, "\ncset=%d invalid in component %d of AI '%.*s'\n",
+					e->spec[p].cset, p, e->ailen, e->aiFirst);
 				__builtin_trap();
 			}
 
 		}
 
-		if (p >= MAX_PARTS) {
-			fprintf(stderr, "\n%d parts exceeds MAX_PARTS for AI '%.*s'\n", p, e->ailen, e->aiFirst);
+		if (p >= MAX_SPEC_COMPONENTS) {
+			fprintf(stderr, "\n%d components exceed MAX_SPEC_COMPONENTS for AI '%.*s'\n", p, e->ailen, e->aiFirst);
 			__builtin_trap();
 		}
 
@@ -184,7 +184,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 
 			for (e = ctx->aiTable; *e->aiFirst && count < MAX_AIS; e++, count++) {
 
-				char piece[2 + MAX_AI_LEN + MAX_PARTS*UINT8_MAX + 1];	// aiComponent.max is uint8_t
+				char piece[2 + MAX_AI_LEN + MAX_SPEC_COMPONENTS*UINT8_MAX + 1];	// aiComponent.max is uint8_t
 				size_t pn = 0;
 				int p;
 
@@ -195,9 +195,9 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 					piece[pn - 1] = e->aiLastDigit;	// Last AI of the range
 				piece[pn++] = ')';
 
-				for (p = 0; p < MAX_PARTS && e->parts[p].cset != cset_none; p++) {
-					int L = maxfill ? e->parts[p].max
-							: (e->parts[p].min ? e->parts[p].min : 1);
+				for (p = 0; p < MAX_SPEC_COMPONENTS && e->spec[p].cset != cset_none; p++) {
+					int L = maxfill ? e->spec[p].max
+							: (e->spec[p].min ? e->spec[p].min : 1);
 					while (L-- > 0)
 						piece[pn++] = '1';
 				}
