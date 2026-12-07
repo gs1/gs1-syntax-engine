@@ -39,6 +39,13 @@
 // Table capacity and entry offsets are passed around as uint16_t
 GS1_ENCODERS_STATIC_ASSERT(AI_TABLE_CAPACITY <= UINT16_MAX);
 
+// A loaded AI table is a single allocation, freed through its first member:
+// the entries, and component storage for each, which an AI range shares
+struct loadedAItable {
+	struct aiEntry entries[AI_TABLE_CAPACITY];
+	struct aiComponent parts[AI_TABLE_CAPACITY][MAX_PARTS];
+};
+
 
 #define error_v(...) do {			\
 	SET_ERR_V(__VA_ARGS__);			\
@@ -160,8 +167,9 @@ static bool validAttrAIrefs(const char* val, const char* seps) {
 	}
 }
 
-static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct aiEntry** const entry, const uint16_t cap) {
+static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const line, const struct aiEntry* const sd, struct aiComponent (* const partsStore)[MAX_PARTS], struct aiEntry** const entry, const uint16_t cap) {
 
+	struct aiComponent* const parts = partsStore[*entry - sd];	// The entry's own components
 	const struct aiEntry *lastEntry;
 	char *token;
 	char *saveptr = NULL;
@@ -174,6 +182,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 
 	*(*entry)->ai = '\0';
 	(*entry)->ailen = 0;
+	(*entry)->parts = parts;
 	(*entry)->attrs = NULL;
 	(*entry)->title = NULL;
 	(*entry)->fnc1 = DO_FNC1;
@@ -274,7 +283,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 		if (numparts >= MAX_PARTS - 1)
 			error(NUMBER_OF_AI_COMPONENTS_EXCEEDS_IMPL);
 
-		if (processComponent(ctx, (char*)token, &(*entry)->parts[numparts]) < 0)
+		if (processComponent(ctx, (char*)token, &parts[numparts]) < 0)
 			goto fail;
 
 		numparts++;
@@ -286,7 +295,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 	// Sanity checks over the components to avoid specifications that are ambiguous
 	for (part = 0; part < MAX_PARTS; part++) {
 		static const struct aiComponent filler = { .cset = cset_none, .opt = MAN };
-		struct aiComponent* const c = &(*entry)->parts[part];
+		struct aiComponent* const c = &parts[part];
 		if (part >= numparts) {
 			*c = filler;
 			continue;
@@ -302,14 +311,13 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 	if ((*entry)->fnc1 == NO_FNC1 &&
 	    !((*entry)->ailen == 2 && gs1_aiPrefixHasDerivedLength((*entry)->ai)))
 		for (part = 0; part < numparts; part++)
-			if ((*entry)->parts[part].min != (*entry)->parts[part].max ||
-			    (*entry)->parts[part].opt == OPT)
+			if (parts[part].min != parts[part].max || parts[part].opt == OPT)
 				error(NO_FNC1_AI_MUST_BE_PREDEFINED_LENGTH);
 
 	// Total value length must fit the implementation limit that bounds the
 	// output lines (see OUTSTR_HRI)
 	for (part = 0, vlen = 0; part < numparts; part++)
-		vlen += (*entry)->parts[part].max;
+		vlen += parts[part].max;
 	if (vlen > MAX_AI_VALUE_LEN)
 		error_v(AI_VALUE_LENGTH_EXCEEDS_IMPL, MAX_AI_VALUE_LEN);
 
@@ -392,7 +400,7 @@ static int parseSyntaxDictionaryEntry(gs1_encoder* const ctx, const char* const 
 			error(FAILED_TO_ALLOCATE_MEMORY_FOR_TITLE);
 	}
 
-	// Duplicate the initial entry to fill down to the end of the range
+	// Duplicate the initial entry, sharing its components, to fill down to the end of the range
 	lastEntry = (*entry)++;
 	while (lastEntry->ai[len-1] != rangeEnd) {
 
@@ -436,24 +444,24 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 	char buf[MAX_SD_ENTRY_LEN + 2];		// fgets includes "\n\0"
 	size_t linenum;
 
-	struct aiEntry *sd;
+	struct loadedAItable *table;
 	struct aiEntry *pos;
 
-	sd = (struct aiEntry*)GS1_ENCODERS_MALLOC(cap * sizeof(struct aiEntry));
-	if (!sd)
+	table = (struct loadedAItable*)GS1_ENCODERS_MALLOC(sizeof(struct loadedAItable));
+	if (!table)
 		error(FAILED_TO_ALLOCATE_AI_TABLE);
-	sd[0].ai[0] = '\0';
-	sd[0].attrs = NULL;
-	sd[0].title = NULL;
+	table->entries[0].ai[0] = '\0';
+	table->entries[0].attrs = NULL;
+	table->entries[0].title = NULL;
 
-	pos = sd;
+	pos = table->entries;
 	linenum = 1;
 	while (fgets(buf, sizeof(buf), fp)) {
 		const size_t buflen = strlen(buf);		// May be 0 on a NUL-led line
 		if (buflen > 0 && buf[buflen-1] != '\n' && !feof(fp))
 			error_v(SYNTAX_DICTIONARY_LINE_EXCEEDS_IMPL, (int)linenum, MAX_SD_ENTRY_LEN);
 		buf[strcspn(buf, "\r\n")] = 0;		/* Chop linefeed and newline */
-		if (parseSyntaxDictionaryEntry(ctx, buf, sd, &pos, cap) < 0) {
+		if (parseSyntaxDictionaryEntry(ctx, buf, table->entries, table->parts, &pos, cap) < 0) {
 			char errbuf[sizeof(ctx->errMsg)];
 			size_t len;
 			memcpy(errbuf, ctx->errMsg, sizeof(errbuf));
@@ -464,11 +472,13 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 		linenum++;
 	}
 
-	return sd;
+	return (struct aiEntry*)table;		// The entries are its first member; returned via the table pointer so that gcc -fanalyzer sees the allocation escape
 
 fail:
-	if (sd) gs1_freeSyntaxDictionaryEntries(ctx, sd);
-	GS1_ENCODERS_FREE(sd);
+	if (table) {
+		gs1_freeSyntaxDictionaryEntries(ctx, table->entries);
+		GS1_ENCODERS_FREE(table);
+	}
 	return NULL;
 
 }
@@ -525,28 +535,30 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 
 	const bool expectSuccess = expect_err == gs1_encoder_eNO_ERROR;
 
-	const uint16_t cap = 600;
+	const uint16_t cap = AI_TABLE_CAPACITY;
 	int16_t numOut, expectOut = 0;
 	size_t i, j, k;
 	char buf[256] = {0};
+	struct loadedAItable *table;
 	struct aiEntry *out, *tmp;
 
 	TEST_CASE(sdEntry);
 
-	out = GS1_ENCODERS_CALLOC(cap, sizeof(struct aiEntry));
-	if (!out) {
+	table = GS1_ENCODERS_CALLOC(1, sizeof(struct loadedAItable));
+	if (!table) {
 		// LCOV_EXCL_START: test-harness defence — only fires if calloc itself fails inside the helper
-		TEST_ASSERT(out != NULL);
+		TEST_ASSERT(table != NULL);
 		return;
 		// LCOV_EXCL_STOP
 	}
+	out = table->entries;
 
 	*out->ai = '\0';
 	tmp = out;
 	strcpy(buf, sdEntry);
 
 	ctx->err = gs1_encoder_eNO_ERROR;
-	numOut = (int16_t)parseSyntaxDictionaryEntry(ctx, buf, out, &tmp, cap);
+	numOut = (int16_t)parseSyntaxDictionaryEntry(ctx, buf, out, table->parts, &tmp, cap);
 
 	if (!expectSuccess) {
 		TEST_CHECK(numOut == -1);
@@ -576,6 +588,7 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 		TEST_CHECK(strcmp(out[i].ai, expectedAIentries[i].ai) == 0);
 		TEST_CHECK(out[i].fnc1 == expectedAIentries[i].fnc1);
 		TEST_CHECK(out[i].dlDataAttr == expectedAIentries[i].dlDataAttr);
+		assert(out[i].parts && expectedAIentries[i].parts);	// Set for every parsed and expected entry
 		for (j = 0; j < MAX_PARTS; j++) {
 			TEST_CHECK(out[i].parts[j].cset == expectedAIentries[i].parts[j].cset);
 			TEST_CHECK(out[i].parts[j].min  == expectedAIentries[i].parts[j].min );
@@ -589,7 +602,7 @@ static void test_parseSyntaxDictionaryEntry(gs1_encoder* const ctx, char* const 
 
 out:
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
-	GS1_ENCODERS_FREE(out);
+	GS1_ENCODERS_FREE(table);
 
 }
 
@@ -617,15 +630,15 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "90  ?  X..30  # INTERNAL", {						/* Single AI */
-		AI_ENTRY("90", DO_FNC1, DL_DATA_ATTR, X,1,30,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("90", DO_FNC1, DL_DATA_ATTR, X,1,30,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "253  ?  N13,csum,gcppos1 [X..17]  dlpkey  # GDTI", {			/* 3-digit AI, optional component */
-		AI_ENTRY("253", DO_FNC1, DL_DATA_ATTR, N,13,13,MAN,csum,gcppos1,_, X,1,17,OPT,_,_,_, __, __, __, "dlpkey", "GDTI"),
+		AI_ENTRY_SPEC("253", DO_FNC1, DL_DATA_ATTR, N,13,13,MAN,csum,gcppos1,_, X,1,17,OPT,_,_,_, __, __, __, "dlpkey", "GDTI"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "8200  X..70  req=01  # PRODUCT URL", {			/* 4-digit AI, not GS1 DL URI data attr */
-		AI_ENTRY("8200", DO_FNC1, NO_DATA_ATTR, X,1,70,MAN,_,_,_, __, __, __, __, "req=01", "PRODUCT URL"),
+		AI_ENTRY_SPEC("8200", DO_FNC1, NO_DATA_ATTR, X,1,70,MAN,_,_,_, __, __, __, __, "req=01", "PRODUCT URL"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(AI_HAS_WRONG_WIDTH), "9  X1", {						/* AI too short */
@@ -643,15 +656,15 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "91-99  ?  X..90  # INTERNAL", {					/* Range of AIs */
-		AI_ENTRY("91", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("92", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("93", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("94", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("95", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("96", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("97", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("98", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
-		AI_ENTRY("99", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("91", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("92", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("93", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("94", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("95", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("96", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("97", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("98", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
+		AI_ENTRY_SPEC("99", DO_FNC1, DL_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "INTERNAL"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(AI_RANGE_HAS_WRONG_WIDTH), "9-99  X1", {					/* Range: wrong width */
@@ -675,11 +688,11 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "01  * ?  N14,csum,gcppos1  ex=02,255,37  dlpkey=22,10,21|235  # GTIN", {	/* FNC1 not required, gappy flags */
-		AI_ENTRY("01", NO_FNC1, DL_DATA_ATTR, N,14,14,MAN,csum,gcppos1,_, __, __, __, __, "ex=02,255,37 dlpkey=22,10,21|235", "GTIN"),
+		AI_ENTRY_SPEC("01", NO_FNC1, DL_DATA_ATTR, N,14,14,MAN,csum,gcppos1,_, __, __, __, __, "ex=02,255,37 dlpkey=22,10,21|235", "GTIN"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "414  *!?  N13,csum,gcppos1  dlpkey=254|7040  # LOC No.", {		/* Christmas tree case for flags */
-		AI_ENTRY("414", NO_FNC1, DL_DATA_ATTR, N,13,13,MAN,csum,gcppos1,_, __, __, __, __, "dlpkey=254|7040", "LOC No."),
+		AI_ENTRY_SPEC("414", NO_FNC1, DL_DATA_ATTR, N,13,13,MAN,csum,gcppos1,_, __, __, __, __, "dlpkey=254|7040", "LOC No."),
 	} },
 	{ E(TRUNCATED_AFTER_AI), "90", {						/* Truncated after AI */
 		AI_ENTRY_TERMINATOR
@@ -693,11 +706,11 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "8010  ?  Y..30,gcppos1  dlpkey=8011  # CPID", {			/* CSET 32 */
-		AI_ENTRY("8010", DO_FNC1, DL_DATA_ATTR, Y,1,30,MAN,gcppos1,_,_, __, __, __, __, "dlpkey=8011", "CPID"),
+		AI_ENTRY_SPEC("8010", DO_FNC1, DL_DATA_ATTR, Y,1,30,MAN,gcppos1,_,_, __, __, __, __, "dlpkey=8011", "CPID"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4307  ?  Z2,iso3166alpha2  # COUNTRY - INITIAL PROCESS.", {		/* CSET Z */
-		AI_ENTRY("4307", DO_FNC1, DL_DATA_ATTR, Z,2,2,MAN,iso3166alpha2,_,_, __, __, __, __, "", "COUNTRY - INITIAL PROCESS."),
+		AI_ENTRY_SPEC("4307", DO_FNC1, DL_DATA_ATTR, Z,2,2,MAN,iso3166alpha2,_,_, __, __, __, __, "", "COUNTRY - INITIAL PROCESS."),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(UNKNOWN_CHARACTER_SET), "90  Q5", {						/* Unknown character set */
@@ -743,7 +756,7 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "7007  ?  N6,yymmdd [N..6],yymmdd  req=01,02  # HARVEST DATE", {	/* Requisites */
-		AI_ENTRY("7007", DO_FNC1, DL_DATA_ATTR, N,6,6,MAN,yymmdd,_,_, N,1,6,MAN,yymmdd,_,_, __, __, __, "req=01,02", "HARVEST DATE"),
+		AI_ENTRY_SPEC("7007", DO_FNC1, DL_DATA_ATTR, N,6,6,MAN,yymmdd,_,_, N,1,6,MAN,yymmdd,_,_, __, __, __, "req=01,02", "HARVEST DATE"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(FORMAT_SPEC_FOR_OPT_COMPONENT_MISSING_RT_SQ_BRACKET), "90  [N5", {		/* Optional missing closing bracket */
@@ -758,7 +771,7 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "8001  ?  N4,nonzero N5,nonzero N3,nonzero N1,winding N1  req=01  # DIMENSIONS", {	/* Max components */
-		AI_ENTRY("8001", DO_FNC1, DL_DATA_ATTR, N,4,4,MAN,nonzero,_,_, N,5,5,MAN,nonzero,_,_, N,3,3,MAN,nonzero,_,_, N,1,1,MAN,winding,_,_, N,1,1,MAN,_,_,_, "req=01", "DIMENSIONS"),
+		AI_ENTRY_SPEC("8001", DO_FNC1, DL_DATA_ATTR, N,4,4,MAN,nonzero,_,_, N,5,5,MAN,nonzero,_,_, N,3,3,MAN,nonzero,_,_, N,1,1,MAN,winding,_,_, N,1,1,MAN,_,_,_, "req=01", "DIMENSIONS"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(AI_IS_MISSING_COMPONENTS), "90  #", {					/* No components */
@@ -771,7 +784,7 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "90  X..90  # AT VALUE LIMIT", {						/* Value length at impl limit */
-		AI_ENTRY("90", DO_FNC1, NO_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "AT VALUE LIMIT"),
+		AI_ENTRY_SPEC("90", DO_FNC1, NO_DATA_ATTR, X,1,90,MAN,_,_,_, __, __, __, __, "", "AT VALUE LIMIT"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(AI_VALUE_LENGTH_EXCEEDS_IMPL), "90  X91", {					/* Value length exceeds impl limit */
@@ -789,63 +802,63 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "8014  X..25,csumalpha,gcppos1,hasnondigit  req=01  # MUDI", {		/* Max linters */
-		AI_ENTRY("8014", DO_FNC1, NO_DATA_ATTR, X,1,25,MAN,csumalpha,gcppos1,hasnondigit, __, __, __, __, "req=01", "MUDI"),
+		AI_ENTRY_SPEC("8014", DO_FNC1, NO_DATA_ATTR, X,1,25,MAN,csumalpha,gcppos1,hasnondigit, __, __, __, __, "req=01", "MUDI"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4308  ?  N3,iso3166 N3,iso4217 N1,iso5218  # COUNTRY/CURRENCY", {
-		AI_ENTRY("4308", DO_FNC1, DL_DATA_ATTR, N,3,3,MAN,iso3166,_,_, N,3,3,MAN,iso4217,_,_, N,1,1,MAN,iso5218,_,_, __, __, "", "COUNTRY/CURRENCY"),
+		AI_ENTRY_SPEC("4308", DO_FNC1, DL_DATA_ATTR, N,3,3,MAN,iso3166,_,_, N,3,3,MAN,iso4217,_,_, N,1,1,MAN,iso5218,_,_, __, __, "", "COUNTRY/CURRENCY"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4309  ?  N3,iso3166999 X..34,iban  # EXTENDED COUNTRY", {
-		AI_ENTRY("4309", DO_FNC1, DL_DATA_ATTR, N,3,3,MAN,iso3166999,_,_, X,1,34,MAN,iban,_,_, __, __, __, "", "EXTENDED COUNTRY"),
+		AI_ENTRY_SPEC("4309", DO_FNC1, DL_DATA_ATTR, N,3,3,MAN,iso3166999,_,_, X,1,34,MAN,iban,_,_, __, __, __, "", "EXTENDED COUNTRY"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "7003  ?  N8,yyyymmdd N2,hh N2,mi [N2],ss  # EXPIRATION DATE/TIME", {
-		AI_ENTRY("7003", DO_FNC1, DL_DATA_ATTR, N,8,8,MAN,yyyymmdd,_,_, N,2,2,MAN,hh,_,_, N,2,2,MAN,mi,_,_, N,2,2,OPT,ss,_,_, __, "", "EXPIRATION DATE/TIME"),
+		AI_ENTRY_SPEC("7003", DO_FNC1, DL_DATA_ATTR, N,8,8,MAN,yyyymmdd,_,_, N,2,2,MAN,hh,_,_, N,2,2,MAN,mi,_,_, N,2,2,OPT,ss,_,_, __, "", "EXPIRATION DATE/TIME"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "7006  ?  N6,yymmd0 [N8],yyyymmd0  # FIRST FREEZE DATE", {
-		AI_ENTRY("7006", DO_FNC1, DL_DATA_ATTR, N,6,6,MAN,yymmd0,_,_, N,8,8,OPT,yyyymmd0,_,_, __, __, __, "", "FIRST FREEZE DATE"),
+		AI_ENTRY_SPEC("7006", DO_FNC1, DL_DATA_ATTR, N,6,6,MAN,yymmd0,_,_, N,8,8,OPT,yyyymmd0,_,_, __, __, __, "", "FIRST FREEZE DATE"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4310  ?  N4,hhmi N10,latitude N11,longitude  # GEO/TIME", {
-		AI_ENTRY("4310", DO_FNC1, DL_DATA_ATTR, N,4,4,MAN,hhmi,_,_, N,10,10,MAN,latitude,_,_, N,11,11,MAN,longitude,_,_, __, __, "", "GEO/TIME"),
+		AI_ENTRY_SPEC("4310", DO_FNC1, DL_DATA_ATTR, N,4,4,MAN,hhmi,_,_, N,10,10,MAN,latitude,_,_, N,11,11,MAN,longitude,_,_, __, __, "", "GEO/TIME"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4320  ?  X20,cset82,cset39,cset64  # CSET TEST", {
-		AI_ENTRY("4320", DO_FNC1, DL_DATA_ATTR, X,20,20,MAN,cset82,cset39,cset64, __, __, __, __, "", "CSET TEST"),
+		AI_ENTRY_SPEC("4320", DO_FNC1, DL_DATA_ATTR, X,20,20,MAN,cset82,cset39,cset64, __, __, __, __, "", "CSET TEST"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4321  ?  N10,csetnumeric X..10,hyphen  # CSET TEST 2", {
-		AI_ENTRY("4321", DO_FNC1, DL_DATA_ATTR, N,10,10,MAN,csetnumeric,_,_, X,1,10,MAN,hyphen,_,_, __, __, __, "", "CSET TEST 2"),
+		AI_ENTRY_SPEC("4321", DO_FNC1, DL_DATA_ATTR, N,10,10,MAN,csetnumeric,_,_, X,1,10,MAN,hyphen,_,_, __, __, __, "", "CSET TEST 2"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4322  ?  N1,yesno N1,zero [N..5],nozeroprefix  # FLAGS", {
-		AI_ENTRY("4322", DO_FNC1, DL_DATA_ATTR, N,1,1,MAN,yesno,_,_, N,1,1,MAN,zero,_,_, N,1,5,OPT,nozeroprefix,_,_, __, __, "", "FLAGS"),
+		AI_ENTRY_SPEC("4322", DO_FNC1, DL_DATA_ATTR, N,1,1,MAN,yesno,_,_, N,1,1,MAN,zero,_,_, N,1,5,OPT,nozeroprefix,_,_, __, __, "", "FLAGS"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "8112  ?  X..70,couponposoffer  # PAPERLESS COUPON", {
-		AI_ENTRY("8112", DO_FNC1, DL_DATA_ATTR, X,1,70,MAN,couponposoffer,_,_, __, __, __, __, "", "PAPERLESS COUPON"),
+		AI_ENTRY_SPEC("8112", DO_FNC1, DL_DATA_ATTR, X,1,70,MAN,couponposoffer,_,_, __, __, __, __, "", "PAPERLESS COUPON"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4323  ?  X4,pieceoftotal [X..10],posinseqslash  # PIECE", {
-		AI_ENTRY("4323", DO_FNC1, DL_DATA_ATTR, X,4,4,MAN,pieceoftotal,_,_, X,1,10,OPT,posinseqslash,_,_, __, __, __, "", "PIECE"),
+		AI_ENTRY_SPEC("4323", DO_FNC1, DL_DATA_ATTR, X,4,4,MAN,pieceoftotal,_,_, X,1,10,OPT,posinseqslash,_,_, __, __, __, "", "PIECE"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4324  ?  X..70,pcenc  # ENCODED DATA", {
-		AI_ENTRY("4324", DO_FNC1, DL_DATA_ATTR, X,1,70,MAN,pcenc,_,_, __, __, __, __, "", "ENCODED DATA"),
+		AI_ENTRY_SPEC("4324", DO_FNC1, DL_DATA_ATTR, X,1,70,MAN,pcenc,_,_, __, __, __, __, "", "ENCODED DATA"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4325  ?  X..3,packagetype  # PACKAGE TYPE", {
-		AI_ENTRY("4325", DO_FNC1, DL_DATA_ATTR, X,1,3,MAN,packagetype,_,_, __, __, __, __, "", "PACKAGE TYPE"),
+		AI_ENTRY_SPEC("4325", DO_FNC1, DL_DATA_ATTR, X,1,3,MAN,packagetype,_,_, __, __, __, __, "", "PACKAGE TYPE"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4326  ?  X3,importeridx [X..70],mediatype  # IMPORT MEDIA", {
-		AI_ENTRY("4326", DO_FNC1, DL_DATA_ATTR, X,3,3,MAN,importeridx,_,_, X,1,70,OPT,mediatype,_,_, __, __, __, "", "IMPORT MEDIA"),
+		AI_ENTRY_SPEC("4326", DO_FNC1, DL_DATA_ATTR, X,3,3,MAN,importeridx,_,_, X,1,70,OPT,mediatype,_,_, __, __, __, "", "IMPORT MEDIA"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK), "4329  ?  X20,gcppos2 [N..2],ss  # CODE", {
-		AI_ENTRY("4329", DO_FNC1, DL_DATA_ATTR, X,20,20,MAN,gcppos2,_,_, N,1,2,OPT,ss,_,_, __, __, __, "", "CODE"),
+		AI_ENTRY_SPEC("4329", DO_FNC1, DL_DATA_ATTR, X,20,20,MAN,gcppos2,_,_, N,1,2,OPT,ss,_,_, __, __, __, "", "CODE"),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(NUMBER_OF_LINTERS_EXCEEDS_IMPL_LIMIT), "90  X5,csum,csum,csum,csum", {	/* Too many linters (4 > max 3) */
@@ -860,7 +873,7 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "90  ?  X..30  req=999", {						/* Attrs and no title */
-		AI_ENTRY("90", DO_FNC1, DL_DATA_ATTR, X,1,30,MAN,_,_,_, __, __, __, __, "req=999", ""),
+		AI_ENTRY_SPEC("90", DO_FNC1, DL_DATA_ATTR, X,1,30,MAN,_,_,_, __, __, __, __, "req=999", ""),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(ATTRIBUTE_NAME_REQUIRED_ON_LHS_OF_ASSIGNMENT), "90  X5  =value", {		/* Missing attribute name (LHS) */
@@ -890,7 +903,7 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	 *
 	 */
 	{ E(OK), "8110  ?  X..70,couponcode", {						/* No attrs and no title */
-		AI_ENTRY("8110", DO_FNC1, DL_DATA_ATTR, X,1,70,MAN,couponcode,_,_, __, __, __, __, "", ""),
+		AI_ENTRY_SPEC("8110", DO_FNC1, DL_DATA_ATTR, X,1,70,MAN,couponcode,_,_, __, __, __, __, "", ""),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(TITLE_CONTAINS_ILLEGAL_CHARACTERS), "90  X5  # @title", {			/* Title: illegal characters */
@@ -915,7 +928,7 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	{ E(ATTRIBUTE_AI_IS_NOT_WELL_FORMED), "01  N14,csum  ex=12345",      { AI_ENTRY_TERMINATOR } },	// AI too long
 	{ E(ATTRIBUTE_AI_IS_NOT_WELL_FORMED), "01  N14,csum  dlpkey=10,,21", { AI_ENTRY_TERMINATOR } },	// Empty AI
 	{ E(OK),  "3900  ?  N4  ex=39nn", {					// Template permitted
-		AI_ENTRY("3900", DO_FNC1, DL_DATA_ATTR, N,4,4,MAN,_,_,_, __, __, __, __, "ex=39nn", ""),
+		AI_ENTRY_SPEC("3900", DO_FNC1, DL_DATA_ATTR, N,4,4,MAN,_,_,_, __, __, __, __, "ex=39nn", ""),
 		AI_ENTRY_TERMINATOR
 	} },
 
@@ -928,11 +941,11 @@ struct test_parse_sd_entry_s tests_parse_sd_entry[] = {
 	{ E(NO_FNC1_AI_MUST_BE_PREDEFINED_LENGTH), "90  *  X5  X..30",      { AI_ENTRY_TERMINATOR } },	// Variable final
 	{ E(NO_FNC1_AI_MUST_BE_PREDEFINED_LENGTH), "90  *  [X5]",           { AI_ENTRY_TERMINATOR } },	// Optional
 	{ E(OK),  "90  *  X5", {						// Fixed + mandatory: OK
-		AI_ENTRY("90", NO_FNC1, NO_DATA_ATTR, X,5,5,MAN,_,_,_, __, __, __, __, "", ""),
+		AI_ENTRY_SPEC("90", NO_FNC1, NO_DATA_ATTR, X,5,5,MAN,_,_,_, __, __, __, __, "", ""),
 		AI_ENTRY_TERMINATOR
 	} },
 	{ E(OK),  "23  *  N..20", {						// Formula AI exempt
-		AI_ENTRY("23", NO_FNC1, NO_DATA_ATTR, N,1,20,MAN,_,_,_, __, __, __, __, "", ""),
+		AI_ENTRY_SPEC("23", NO_FNC1, NO_DATA_ATTR, N,1,20,MAN,_,_,_, __, __, __, __, "", ""),
 		AI_ENTRY_TERMINATOR
 	} },
 
@@ -980,6 +993,7 @@ void test_syn_attrTemplateForm(void) {
 	};
 	gs1_encoder* ctx;
 	struct aiEntry sd[2];
+	struct aiComponent parts[2][MAX_PARTS];
 	char buf[64];
 	size_t i;
 
@@ -990,7 +1004,7 @@ void test_syn_attrTemplateForm(void) {
 		int numOut;
 		struct aiEntry *pos = sd;
 		snprintf(buf, sizeof(buf), "01  N14,csum  ex=%s", cases[i].pat);
-		numOut = parseSyntaxDictionaryEntry(ctx, buf, sd, &pos, 2);
+		numOut = parseSyntaxDictionaryEntry(ctx, buf, sd, parts, &pos, 2);
 		TEST_CHECK((numOut > 0) == cases[i].valid);
 		TEST_MSG("pattern '%s' expected valid=%d got numOut=%d (err: %s)",
 			 cases[i].pat, cases[i].valid, numOut, ctx->errMsg);
@@ -1038,6 +1052,7 @@ void test_syn_capacityOverflow(void) {
 	gs1_encoder* ctx;
 	char buf[256];
 	struct aiEntry out[10];
+	struct aiComponent parts[10][MAX_PARTS];
 	struct aiEntry *pos;
 
 	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
@@ -1047,14 +1062,14 @@ void test_syn_capacityOverflow(void) {
 	memset(out, 0, sizeof(out));
 	pos = out;
 	strcpy(buf, "90  X..30  # TITLE");
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 1) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 1) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eSYNTAX_DICTIONARY_CAPACITY_TOO_SMALL);
 
 	// cap=2 + range: primary fits at slot 0, inheritance into slot 1 trips
 	memset(out, 0, sizeof(out));
 	pos = out;
 	strcpy(buf, "91-99  X..30  # TITLE");
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 2) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 2) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eSYNTAX_DICTIONARY_CAPACITY_TOO_SMALL);
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
 
@@ -1068,6 +1083,7 @@ void test_syn_strdupFailures(void) {
 	gs1_encoder* ctx;
 	char buf[256];
 	struct aiEntry out[10];
+	struct aiComponent parts[10][MAX_PARTS];
 	struct aiEntry *pos;
 
 	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
@@ -1078,7 +1094,7 @@ void test_syn_strdupFailures(void) {
 	pos = out;
 	strcpy(buf, "90  X..30");
 	test_alloc_fail_at = 2;
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 100) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 100) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE);
 	test_alloc_fail_at = 0;
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
@@ -1088,7 +1104,7 @@ void test_syn_strdupFailures(void) {
 	pos = out;
 	strcpy(buf, "91-99  X..30  # TITLE");
 	test_alloc_fail_at = 3;
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 100) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 100) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_ATTRS);
 	test_alloc_fail_at = 0;
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
@@ -1098,7 +1114,7 @@ void test_syn_strdupFailures(void) {
 	pos = out;
 	strcpy(buf, "91-99  X..30  # TITLE");
 	test_alloc_fail_at = 4;
-	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 100) == -1);
+	TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 100) == -1);
 	TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE);
 	test_alloc_fail_at = 0;
 	gs1_freeSyntaxDictionaryEntries(ctx, out);
@@ -1205,15 +1221,16 @@ void test_syn_dictionaryOrder(void) {
 	// Entry level: each AI must lexically exceed its predecessor
 	{
 		struct aiEntry out[10];
+		struct aiComponent parts[10][MAX_PARTS];
 		struct aiEntry *pos;
 		char buf[32];
 
 		memset(out, 0, sizeof(out));
 		pos = out;
 		strcpy(buf, "99  X..30  # A");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 10) == 1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == 1);
 		strcpy(buf, "01  N14,csum  # B");
-		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, &pos, 10) == -1);
+		TEST_CHECK(parseSyntaxDictionaryEntry(ctx, buf, out, parts, &pos, 10) == -1);
 		TEST_CHECK(ctx->err == gs1_encoder_eAIS_MUST_BE_IN_ASCENDING_ORDER);
 		gs1_freeSyntaxDictionaryEntries(ctx, out);
 	}

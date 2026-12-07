@@ -102,7 +102,8 @@ my $entry_rx = qr/
 
 my @dl_key_qualifiers;
 
-print "static const struct aiEntry embedded_ai_table[] = {\n";
+my %formats;
+my @entries;
 
 while (<>) {
 
@@ -119,47 +120,37 @@ while (<>) {
     my $keyvals = $+{keyvals} || '';
     my $title = $+{title} || '';
 
+    # Components are emitted once per distinct format, named after its
+    # specification, e.g. N6_yymmd0__N8o_yyyymmd0, and shared by its AIs
     my @parts = split(/\s+/, $spec, NUM_PARTS);
-    $#parts = NUM_PARTS - 1;
-
-    my $specstr = '';
+    my (@names, @defs);
     foreach (@parts) {
-
-        if (!defined($_)) {
-            $specstr .= ' __,';
-            next;
-        }
 
         (my $cset, my $linters) = split(',', $_, 2);
 
         (my $opt, $cset, my $len) = $cset =~ /^(\[?)(.)(.*?)\]?$/;
 
-        $opt = $opt ? 'OPT' : 'MAN';
         $len = "1$len" if $len =~ /^\.\./;
         $len = "$len..$len" if $len !~ /\./;
         (my $min, my $max) = $len =~ /^(\d+)\.\.(\d+)$/;
 
-        $linters = $linters || '';
-        my @linters = split(',', $linters, NUM_LINTERS);
-        $#linters = NUM_LINTERS - 1;
-        $linters = '';
-        foreach (@linters) {
-            $_ = '_' unless (defined $_);
-            $linters .= "$_,";
-        }
-        $linters =~ s/^\s+|\s+$//g;
+        my @linters = split(',', $linters || '', NUM_LINTERS);
 
-        $specstr .= " $cset,$min,$max,$opt,$linters";
+        push @names, join('_', $cset . ($min == $max ? $min : "${min}_$max") . ($opt ? 'o' : ''), @linters);
+
+        $#linters = NUM_LINTERS - 1;
+        push @defs, sprintf('PART( %s,%2d,%2d,%s,%s )', $cset, $min, $max, $opt ? 'OPT' : 'MAN',
+            join(',', map { defined $_ ? $_ : '_' } @linters));
 
     }
+    my $format = 'fmt_' . join('__', @names);
+    $formats{$format} = [ @defs ];
 
     $ais = "$ais-$ais" if $ais !~ /-/;
     (my $aimin, my $aimax) = $ais =~ /^(\d+)-(\d+)$/;
 
     my $fnc1 = $flags =~ /\*/ ? 'NO_FNC1' : 'DO_FNC1';
     my $dlDataAttr = $flags =~ /\?/ ? 'DL_DATA_ATTR' : 'NO_DATA_ATTR';
-
-    $specstr = sprintf("%-100s", $specstr);
 
     $keyvals =~ s/\s+/ /g;
 
@@ -186,11 +177,28 @@ while (<>) {
 
     for ($aimin..$aimax) {
         $_ = sprintf('%-6s', "\"$_\"");
-        print "\tAI_ENTRY( $_, $fnc1, $dlDataAttr,$specstr$keyvals$title ),\n";
+        push @entries, [ $_, $fnc1, $dlDataAttr, "$format,", $keyvals, $title ];
     }
 
 }
 
+# Align the formats into columns, in natural order, e.g. X1_2 before X1_10
+sub natural { (my $k = shift) =~ s/(\d+)/sprintf('%03d', $1)/ge; return $k; }
+my ($namewidth, $partwidth) = (0, 0);
+foreach (keys %formats) {
+    $namewidth = length($_) if length($_) > $namewidth;
+    foreach (@{$formats{$_}}) { $partwidth = length($_) if length($_) > $partwidth; }
+}
+foreach (sort { natural($a) cmp natural($b) } keys %formats) {
+    printf("static const struct aiComponent %-${namewidth}s = { %s };\n", "$_\[\]",
+        join('', map { sprintf("%-*s", $partwidth + 2, "$_,") } @{$formats{$_}}) . 'PARTS_END');
+}
+
+print "\n";
+print "static const struct aiEntry embedded_ai_table[] = {\n";
+my $width = 0;
+foreach (@entries) { $width = length($_->[3]) if length($_->[3]) > $width; }
+printf("\tAI_ENTRY( %s, %s, %s, %-${width}s %s%s ),\n", @$_) foreach @entries;
 print "\tAI_ENTRY_TERMINATOR\n";
 print "};\n";
 

@@ -249,16 +249,20 @@ __ATTR_PURE bool gs1_aiPrefixHasDerivedLength(const char* const ai) {
  * to be "vivified" if PermitUnknownAIs is enabled
  *
  */
+static const struct aiComponent fmt_unknownVL[] = { PART( X,1,MAX_AI_VALUE_LEN,MAN,_,_,_ ), PARTS_END };
+static const struct aiComponent fmt_unknown13[] = { PART( X,13,13,MAN,_,_,_ ), PARTS_END };
+static const struct aiComponent fmt_unknown6[]  = { PART( X,6,6,MAN,_,_,_ ), PARTS_END };
+
 static const struct aiEntry unknownAI =
-	AI_ENTRY( ""    , DO_FNC1, XX_DATA_ATTR, X,1,MAX_AI_VALUE_LEN,MAN,_,_,_,  __, __, __, __, "", "UNKNOWN" );
+	AI_ENTRY( ""    , DO_FNC1, XX_DATA_ATTR, fmt_unknownVL, "", "UNKNOWN" );
 static const struct aiEntry unknownAI3 =
-	AI_ENTRY( "XXX" , DO_FNC1, XX_DATA_ATTR, X,1,MAX_AI_VALUE_LEN,MAN,_,_,_,  __, __, __, __, "", "UNKNOWN" );
+	AI_ENTRY( "XXX" , DO_FNC1, XX_DATA_ATTR, fmt_unknownVL, "", "UNKNOWN" );
 static const struct aiEntry unknownAI4 =
-	AI_ENTRY( "XXXX", DO_FNC1, XX_DATA_ATTR, X,1,MAX_AI_VALUE_LEN,MAN,_,_,_,  __, __, __, __, "", "UNKNOWN" );
+	AI_ENTRY( "XXXX", DO_FNC1, XX_DATA_ATTR, fmt_unknownVL, "", "UNKNOWN" );
 static const struct aiEntry unknownAI3fixed13 =
-	AI_ENTRY( "XXX" , NO_FNC1, XX_DATA_ATTR, X,13,13,MAN,_,_,_, __, __, __, __, "", "UNKNOWN" );
+	AI_ENTRY( "XXX" , NO_FNC1, XX_DATA_ATTR, fmt_unknown13, "", "UNKNOWN" );
 static const struct aiEntry unknownAI4fixed6 =
-	AI_ENTRY( "XXXX", NO_FNC1, XX_DATA_ATTR, X,6,6,MAN,_,_,_,   __, __, __, __, "", "UNKNOWN" );
+	AI_ENTRY( "XXXX", NO_FNC1, XX_DATA_ATTR, fmt_unknown6,  "", "UNKNOWN" );
 
 
 /*
