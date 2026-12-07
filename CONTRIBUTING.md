@@ -218,6 +218,7 @@ Use prefixes to avoid collisions with user code:
 | `gs1-syntax-dictionary.txt`  | Vendored copy of GS1 Barcode Syntax Dictionary       |
 | `aitable.inc`                | Embedded AI table (generated from Syntax Dictionary) |
 | `syntax/*`                   | Vendored copy of Syntax Dictionary linter routines   |
+| `no-heap.h`                  | Heap stubs for a build that needs no allocator       |
 | `debug.h`                    | Debugging macros (`DEBUG_PRINT`)                     |
 | `tr.h`, `tr_EN.h`            | Error message translation system                     |
 | `example.c`                  | C API usage example (`make example`)                 |

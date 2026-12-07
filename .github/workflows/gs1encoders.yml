@@ -442,6 +442,18 @@ jobs:
             done
           done
 
+          # The library with heap management stubbed out, as for an application that has no heap
+          make -C src/c-lib clean
+          echo '::group::Library without a heap (-mcpu=cortex-m0plus -Os -DNDEBUG)'
+          make -C src/c-lib -j "$(nproc)" libstatic CC=arm-none-eabi-gcc AR=arm-none-eabi-ar \
+            EXTRA_CFLAGS='-mcpu=cortex-m0plus -mthumb -Os -DNDEBUG -DEXCLUDE_SYNTAX_DICTIONARY_LOADER -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=no-heap.h'
+          if arm-none-eabi-objdump -r src/c-lib/build/libgs1encoders.a |
+            awk '/file format/{f=$1} $2 ~ /^R_ARM_/ && $3 ~ /^(malloc|calloc|realloc|free)$/{print f, $3; bad=1} END{exit !bad}'
+          then
+            exit 1
+          fi
+          echo '::endgroup::'
+
           # The unit tests on QEMU's MPS2 boards; ARMv6-M code also runs on the Cortex-M3, which unlike an M0+ tolerates unaligned accesses
           for cfg in \
             'mps2-an385|-mcpu=cortex-m0plus|-Os -DNDEBUG' \

@@ -61,7 +61,8 @@ The C library is suitable for embedded environments:
     aligned as storage from `malloc()` is, and the embedded AI table is used,
     the library makes no heap allocations at all. Otherwise, no heap allocation
     occurs after initialisation, and heap management can be replaced with the
-    user's own functions.
+    user's own functions, or stubbed out so that the library needs no
+    allocator at all. See [Heap-free build example](#heap-free-build).
   * **Bounded stack:** No recursion, variable-length arrays or `alloca`, and no
     function needs more than 2 KB of stack, so worst-case stack depth can be
     determined statically.
@@ -733,3 +734,32 @@ linkage — if you implement them in a C++ translation unit, declare them
 `extern "C"`. Note that these macros affect only the C library's internal
 allocations; they do not intercept allocations made by the C++ standard-library
 types that the wrapper returns.
+
+#### Heap-free build example {#heap-free-build}
+
+An application that has no heap can build the library to need no allocator.
+Define `GS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=no-heap.h`, which names a header
+supplied with the library whose routines fail every allocation, together with
+`EXCLUDE_SYNTAX_DICTIONARY_LOADER`:
+
+```
+make libstatic EXTRA_CFLAGS='-DEXCLUDE_SYNTAX_DICTIONARY_LOADER -DGS1_ENCODERS_CUSTOM_HEAP_MANAGEMENT_H=no-heap.h'
+```
+
+The header contains:
+
+\code
+#define GS1_ENCODERS_CUSTOM_MALLOC(sz) ((void)(sz), NULL)
+#define GS1_ENCODERS_CUSTOM_CALLOC(nm, sz) ((void)(nm), (void)(sz), NULL)
+#define GS1_ENCODERS_CUSTOM_REALLOC(p, sz) ((void)(p), (void)(sz), NULL)
+#define GS1_ENCODERS_CUSTOM_FREE(p) ((void)(p))
+\endcode
+
+The application must then provide the context storage to
+gs1_encoder_init_ex(), which otherwise returns NULL. See
+gs1_encoder_instanceSize() for an example using static storage.
+
+\note
+The library then makes no reference to `malloc()`, `calloc()`, `realloc()` or
+`free()`. Other parts of the C library that it uses may still do so, such as
+the formatted output functions of some implementations, e.g. newlib.
