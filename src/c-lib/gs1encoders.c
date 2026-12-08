@@ -1047,11 +1047,9 @@ void gs1_insertionSort(void* const base, const size_t nmemb, const size_t size, 
 	assert(size <= sizeof(tmp));
 
 	for (i = 1; i < nmemb; i++) {
-		for (j = i; j > 0 && compar(b + (j-1) * size, b + i * size) > 0; j--);
-		if (j == i)		// Already in place
-			continue;
 		memcpy(tmp, b + i * size, size);
-		memmove(b + (j+1) * size, b + j * size, (i-j) * size);
+		for (j = i; j > 0 && compar(b + (j-1) * size, tmp) > 0; j--)
+			memcpy(b + j * size, b + (j-1) * size, size);
 		memcpy(b + j * size, tmp, size);
 	}
 
