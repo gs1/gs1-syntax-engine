@@ -1000,13 +1000,11 @@ __ATTR_PURE ptrdiff_t gs1_binarySearch(const void* const needle, const void* con
 			 *  that passes validation.
 			 *
 			 */
-			// LCOV_EXCL_START: defensive backward retry; current validating callers' data lands bsearch directly on the target
 			for (i = m; i > 0; i--)
 				if (compare(needle, haystack, i - 1) != 0)
 					break;
 				else if (validate(needle, haystack, i - 1))
 					return (ptrdiff_t)(i - 1);
-			// LCOV_EXCL_STOP
 
 			for (i = m + 1; i < haystack_size; i++)
 				if (compare(needle, haystack, i) != 0)

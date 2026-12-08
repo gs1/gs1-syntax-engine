@@ -411,13 +411,19 @@ static inline __ATTR_PURE int compareAIdataTemplate(const void* const needle, co
 	const struct aiDataLookupKey* lookupKey = (const struct aiDataLookupKey*)needle;
 	const struct aiValue* const* aiArray = (const struct aiValue* const*)haystack;
 	const struct aiValue* const ai = aiArray[index];
+	const size_t len = ai->ailen < lookupKey->prefixlen ? ai->ailen : lookupKey->prefixlen;
+	int cmp;
 
 	/*
 	 *  We compare the numeric prefix only and let the validation function
-	 *  take care of the rest.
+	 *  take care of the rest. An AI that is shorter than the prefix and
+	 *  begins it sorts first, as in compareAIPointers.
 	 *
 	 */
-	return strncmp(ai->ai, lookupKey->ai, lookupKey->prefixlen);
+	cmp = memcmp(ai->ai, lookupKey->ai, len);
+	if (cmp != 0 || len == lookupKey->prefixlen)
+		return cmp;
+	return -1;
 
 }
 
@@ -1385,6 +1391,13 @@ void test_ai_existsInAIdata(void) {
 	test_existsInAIdata(false, dataStr3, "80n",  NULL, NULL);
 	test_existsInAIdata(false, dataStr3, "80",   NULL, NULL);
 	test_existsInAIdata(false, dataStr3, "8n",   NULL, NULL);
+
+	gs1_encoder_setPermitUnknownAIs(ctx, true);
+	test_existsInAIdata(true,  "(04)W(041)X",       "041", NULL, "041");	// Unknown AIs sharing a prefix
+	test_existsInAIdata(true,  "(04)W(04)W(041)X",  "041", NULL, "041");
+	test_existsInAIdata(true,  "(041)X(0414)Y",     "041", NULL, "041");
+	test_existsInAIdata(true,  "(04)W(041)X(0414)Y", "04", NULL, "04");
+	test_existsInAIdata(false, "(04)W(0414)Y",      "041", NULL, NULL);
 
 	gs1_encoder_free(ctx);
 
