@@ -81,9 +81,9 @@ int LLVMFuzzerTestOneInput(const uint8_t* const buf, size_t len) {
 
 	/*
 	 *  Load the fuzzed dictionary from memory and install it as the active AI
-	 *  table. A malformed dictionary is rejected at load; an inconsistent one
-	 *  causes setAItable to revert to the embedded table (freeing sd). Either
-	 *  way there is nothing further to exercise.
+	 *  table. A malformed dictionary is rejected at load, and an inconsistent
+	 *  one by setAItable, which frees sd. Either way there is nothing further
+	 *  to exercise.
 	 *
 	 */
 	fp = fmemopen((void *)(uintptr_t)buf, len, "r");

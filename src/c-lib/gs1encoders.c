@@ -152,6 +152,12 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 	if (syntaxDictionary) {
 		sd = gs1_loadSyntaxDictionary(ctx, syntaxDictionary);
+		if (sd && !gs1_setAItable(ctx, sd)) {	// Rejected, and already released
+			sd = NULL;
+			if (!fallbackOnError && (ctx->err == gs1_encoder_eFAILED_TO_MALLOC_FOR_KEY_QUALIFIERS ||
+						 ctx->err == gs1_encoder_eFAILED_TO_REALLOC_FOR_KEY_QUALIFIERS))
+				RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_NO_MEM, ctx->errMsg);
+		}
 		if (!sd) {
 			if (!fallbackOnError)
 				RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_LOADING_SYNDICT, ctx->errMsg);
@@ -178,32 +184,13 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 				msgBuf[msgBufSize - 1] = '\0';
 			}
 		}
+
+		if (unlikely(!gs1_setAItable(ctx, NULL))) RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_AI_TABLE_CORRUPT, ctx->errMsg);	// LCOV_EXCL_LINE: the embedded table is generated from a valid dictionary
 #else
 		RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_NO_EMBEDDED_TABLE, "Embedded AI table not available");
 #endif
 	}
 
-	// LCOV_EXCL_START: only fails under EXCLUDE_EMBEDDED_AI_TABLE; otherwise setAItable falls back to embedded
-	if (!gs1_setAItable(ctx, sd)) {
-
-		gs1_encoder_init_status_t localStatus;
-
-		switch (ctx->err) {
-		case gs1_encoder_eFAILED_TO_MALLOC_FOR_KEY_QUALIFIERS:
-		case gs1_encoder_eFAILED_TO_REALLOC_FOR_KEY_QUALIFIERS:
-			localStatus = GS1_ENCODERS_INIT_FAILED_NO_MEM;
-			break;
-		case gs1_encoder_eAI_TABLE_BROKEN_PREFIXES_DIFFER_IN_LENGTH:
-			localStatus = GS1_ENCODERS_INIT_FAILED_AI_TABLE_CORRUPT;
-			break;
-		default:
-			localStatus = GS1_ENCODERS_INIT_FAILED_NO_EMBEDDED_TABLE;
-			break;
-		}
-		RETURN_FAIL(localStatus, ctx->errMsg);
-
-	}
-	// LCOV_EXCL_STOP
 	gs1_loadValidationTable(ctx);
 
 	return ctx;
@@ -2630,17 +2617,24 @@ void test_api_allocFailures(void) {
 #endif
 	}
 
-#if defined(EXCLUDE_EMBEDDED_AI_TABLE) && !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER)
-	// Without an embedded table to fall back to, failing to build the DL key-qualifier list fails init
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+	// Without the fallback flag, failing to build the DL key-qualifier list fails init, saying why
 	{
 		gs1_encoder_init_status_t status = GS1_ENCODERS_INIT_SUCCESS;
+		char msg[128];
 		gs1_encoder_init_opts_t opts = {
 			.struct_size		= sizeof(gs1_encoder_init_opts_t),
 			.status			= &status,
+			.msgBuf			= msg,
+			.msgBufSize		= sizeof(msg),
 			.syntaxDictionary	= "gs1-syntax-dictionary.txt",
 		};
 		bool sawNoMem = false;
 		int i;
+		FILE* const fp = fopen("gs1-syntax-dictionary.txt", "r");
+		if (fp == NULL)
+			goto skip_keyQualifierNoMem;	// LCOV_EXCL_LINE: skipped when the Syntax Dictionary is not in the working directory
+		fclose(fp);
 		for (i = 2; ; i++) {			// Alloc 1 is the context, whose failure is tested above
 			gs1_encoder *ctx2;
 			test_alloc_fail_at = i;
@@ -2650,11 +2644,13 @@ void test_api_allocFailures(void) {
 				gs1_encoder_free(ctx2);
 				break;
 			}
-			// cppcheck-suppress knownConditionTrueFalse ; status is written through opts.status
 			sawNoMem |= (status == GS1_ENCODERS_INIT_FAILED_NO_MEM);
+			TEST_CHECK(*msg != '\0');
+			TEST_MSG("Allocation %d failed with status %d and no message", i, status);
 		}
 		TEST_CHECK(sawNoMem);
 	}
+skip_keyQualifierNoMem:
 #endif
 
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
@@ -2808,6 +2804,61 @@ void test_api_outStrWorstCase(void) {
 
 #if !defined(EXCLUDE_SYNTAX_DICTIONARY_LOADER) && !defined(EXCLUDE_EMBEDDED_AI_TABLE)
 
+static void checkRejectedSyndict(const char* const path, const gs1_encoder_err_t err) {
+
+	gs1_encoder *ctx;
+	struct aiEntry *sd;
+	FILE *fp;
+	gs1_encoder_init_status_t status;
+	char msg[256];
+	gs1_encoder_init_opts_t opts = {
+		.struct_size		= sizeof(gs1_encoder_init_opts_t),
+		.syntaxDictionary	= path,
+		.status			= &status,
+		.msgBuf			= msg,
+		.msgBufSize		= sizeof(msg),
+	};
+
+	// Not used without the fallback flag
+	TEST_CHECK(gs1_encoder_init_ex(NULL, &opts) == NULL);
+	TEST_CHECK(status == GS1_ENCODERS_INIT_FAILED_LOADING_SYNDICT);
+	TEST_CHECK(*msg != '\0');
+
+	// Fallback to the embedded table is reported
+	opts.flags = gs1_encoder_iFALLBACK_ON_SYNDICT_ERROR;
+	TEST_CHECK((ctx = gs1_encoder_init_ex(NULL, &opts)) != NULL);
+	TEST_CHECK(status == GS1_ENCODERS_INIT_FALLBACK_TO_EMBEDDED_TABLE);
+	TEST_CHECK(*msg != '\0');
+	if (ctx) {
+		TEST_CHECK(ctx->aiTableOwned == NULL);		// Only the embedded table is not owned
+		gs1_encoder_free(ctx);
+	}
+
+	// ... unless the embedded table is disabled
+	opts.flags = gs1_encoder_iFALLBACK_ON_SYNDICT_ERROR | gs1_encoder_iNO_EMBEDDED;
+	TEST_CHECK(gs1_encoder_init_ex(NULL, &opts) == NULL);
+	TEST_CHECK(status == GS1_ENCODERS_INIT_FAILED_NO_EMBEDDED_TABLE);
+
+	// Installed directly, the table is rejected and released, as is any table it replaces
+	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
+	assert(ctx);
+	if ((fp = fopen("gs1-syntax-dictionary.txt", "r")) != NULL) {	// When in the working directory
+		fclose(fp);
+		TEST_ASSERT((sd = gs1_loadSyntaxDictionary(ctx, "gs1-syntax-dictionary.txt")) != NULL);
+		gs1_freeDLkeyQualifiers(ctx);
+		TEST_CHECK(gs1_setAItable(ctx, sd));
+		TEST_CHECK(ctx->aiTableOwned == sd);
+	}
+	TEST_ASSERT((sd = gs1_loadSyntaxDictionary(ctx, path)) != NULL);
+	gs1_freeDLkeyQualifiers(ctx);
+	TEST_CHECK(!gs1_setAItable(ctx, sd));
+	TEST_CHECK(ctx->err == err);
+	TEST_CHECK(ctx->aiTable == NULL && ctx->aiTableOwned == NULL);
+	gs1_encoder_free(ctx);
+
+}
+
+
 void test_api_brokenPrefixSyndict(void) {
 
 	const char* const path = "test-syndict-broken-prefix.txt";
@@ -2820,31 +2871,7 @@ void test_api_brokenPrefixSyndict(void) {
 	fputs("210  N6     # CONFLICT\n", fp);	// Shares 2-digit prefix "21" with above; different length
 	fclose(fp);
 
-	{
-		gs1_encoder *ctx;
-		gs1_encoder_init_opts_t opts = {
-			.struct_size		= sizeof(gs1_encoder_init_opts_t),
-			.syntaxDictionary	= path,
-		};
-		ctx = gs1_encoder_init_ex(NULL, &opts);
-		TEST_CHECK(ctx != NULL);	// setAItable falls back to embedded
-		if (ctx) gs1_encoder_free(ctx);
-	}
-
-	// Same entries installed directly: setAItable rejects the table and
-	// falls back to embedded, leaving the specific error reported
-	{
-		gs1_encoder *ctx;
-		struct aiEntry *sd;
-
-		TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
-		assert(ctx);
-		TEST_ASSERT((sd = gs1_loadSyntaxDictionary(ctx, path)) != NULL);
-		gs1_freeDLkeyQualifiers(ctx);
-		TEST_CHECK(gs1_setAItable(ctx, sd));
-		TEST_CHECK(ctx->err == gs1_encoder_eAI_TABLE_BROKEN_PREFIXES_DIFFER_IN_LENGTH);
-		gs1_encoder_free(ctx);
-	}
+	checkRejectedSyndict(path, gs1_encoder_eAI_TABLE_BROKEN_PREFIXES_DIFFER_IN_LENGTH);
 
 	remove(path);
 
@@ -2855,8 +2882,6 @@ void test_api_tooManyDLkeyQualifiersSyndict(void) {
 
 	const char* const path = "test-syndict-dlpkey-limit.txt";
 	FILE *fp;
-	gs1_encoder *ctx;
-	struct aiEntry *sd;
 
 	fp = fopen(path, "w");
 	TEST_ASSERT(fp != NULL);
@@ -2864,15 +2889,7 @@ void test_api_tooManyDLkeyQualifiersSyndict(void) {
 	fputs("8888  ?  N4  dlpkey=10,11,12,13,14,15  # T\n", fp);	// One over MAX_DL_KEY_QUALIFIERS
 	fclose(fp);
 
-	// setAItable rejects the table and falls back to embedded, leaving
-	// the specific error reported
-	TEST_ASSERT((ctx = gs1_encoder_unit_test_init()) != NULL);
-	assert(ctx);
-	TEST_ASSERT((sd = gs1_loadSyntaxDictionary(ctx, path)) != NULL);
-	gs1_freeDLkeyQualifiers(ctx);
-	TEST_CHECK(gs1_setAItable(ctx, sd));
-	TEST_CHECK(ctx->err == gs1_encoder_eTOO_MANY_DL_KEY_QUALIFIERS);
-	gs1_encoder_free(ctx);
+	checkRejectedSyndict(path, gs1_encoder_eTOO_MANY_DL_KEY_QUALIFIERS);
 
 	remove(path);
 

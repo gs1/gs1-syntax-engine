@@ -117,10 +117,6 @@ bool gs1_setAItable(gs1_encoder* const ctx, struct aiEntry *aiTable) {
 
 	const struct aiEntry *e;
 
-#ifndef EXCLUDE_EMBEDDED_AI_TABLE
-redo:
-#endif
-
 	/*
 	 *  Clear the current AI table
 	 *
@@ -139,17 +135,17 @@ redo:
 	 *  structures with information extracted from the AI table.
 	 *
 	 */
+#ifdef EXCLUDE_EMBEDDED_AI_TABLE
+	assert(aiTable);		// NULL selects the embedded table
+#endif
 	if (aiTable) {
 		ctx->aiTable = aiTable;
 		ctx->aiTableOwned = aiTable;
-	} else {
-#ifndef EXCLUDE_EMBEDDED_AI_TABLE
-		ctx->aiTable = embedded_ai_table;
-#else
-		strcpy(ctx->errMsg, "Embedded AI table is not available");
-		return false;
-#endif
 	}
+#ifndef EXCLUDE_EMBEDDED_AI_TABLE
+	else
+		ctx->aiTable = embedded_ai_table;
+#endif
 
 	ctx->aiTableEntries = 0;
 	for (e = ctx->aiTable; *e->aiFirst; e++)
@@ -175,14 +171,6 @@ redo:
 
 fail:
 
-#ifndef EXCLUDE_EMBEDDED_AI_TABLE
-	if (aiTable) {
-		aiTable = NULL;
-		goto redo;
-	}
-#endif
-
-	// LCOV_EXCL_START: only reachable under EXCLUDE_EMBEDDED_AI_TABLE, since the embedded table cannot fail
 	if (ctx->aiTableOwned) {		// Ownership was taken above, so release it
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 		gs1_freeSyntaxDictionaryEntries(ctx, ctx->aiTableOwned);
@@ -192,7 +180,6 @@ fail:
 	}
 	ctx->aiTable = NULL;
 	return false;
-	// LCOV_EXCL_STOP
 
 }
 

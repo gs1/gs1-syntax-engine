@@ -232,8 +232,10 @@ static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualif
 	 *
 	 */
 	*addedQualifiers = GS1_ENCODERS_MALLOC(key_len + 1);
-	if (!*addedQualifiers)
+	if (!*addedQualifiers) {
+		SET_ERR(FAILED_TO_MALLOC_FOR_KEY_QUALIFIERS);
 		return false;
+	}
 	memcpy(*addedQualifiers, key, key_len);
 	(*addedQualifiers)[key_len] = '\0';
 	(*pos)++;
@@ -254,8 +256,10 @@ static bool addDLkeyQualifiers(gs1_encoder* const ctx, char*** const dlKeyQualif
 			assert(total_len <= MAX_AI_ATTR_LEN + 1);		// Must fit in original buf size
 
 			q_new = GS1_ENCODERS_MALLOC(total_len);
-			if (!q_new)
+			if (!q_new) {
+				SET_ERR(FAILED_TO_MALLOC_FOR_KEY_QUALIFIERS);
 				return false;
+			}
 
 			memcpy(q_new, addedQualifiers[k], q_len);
 			q_new[q_len] = ' ';
@@ -2499,8 +2503,11 @@ void test_dl_keyQualifierLimit(void) {
 	fputs("8888  ?  N4  dlpkey=10,11,12,13,14,15  # T\n", fp);	// 6 qualifiers
 	fclose(fp);
 	{
-		gs1_encoder_init_opts_t opts = { .struct_size = sizeof(opts), .syntaxDictionary = path };
+		gs1_encoder_init_status_t status;
+		gs1_encoder_init_opts_t opts = { .struct_size = sizeof(opts), .syntaxDictionary = path,
+						 .flags = gs1_encoder_iFALLBACK_ON_SYNDICT_ERROR, .status = &status };
 		TEST_ASSERT((ctx = gs1_encoder_init_ex(NULL, &opts)) != NULL);
+		TEST_CHECK(status == GS1_ENCODERS_INIT_FALLBACK_TO_EMBEDDED_TABLE);
 		TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(8888)1234"));
 		TEST_CHECK(ctx->err == gs1_encoder_eAI_UNRECOGNISED);
 		gs1_encoder_free(ctx);
