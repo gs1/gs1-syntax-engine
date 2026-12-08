@@ -55,6 +55,17 @@ __ATTR_CONST int gs1_encoder_getMaxDataStrLength(void) {
 }
 
 
+#ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
+static __ATTR_CONST bool isAllocationFailure(const gs1_encoder_err_t err) {
+	return err == gs1_encoder_eFAILED_TO_ALLOCATE_AI_TABLE ||
+	       err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_ATTRS ||
+	       err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE ||
+	       err == gs1_encoder_eFAILED_TO_MALLOC_FOR_KEY_QUALIFIERS ||
+	       err == gs1_encoder_eFAILED_TO_REALLOC_FOR_KEY_QUALIFIERS;
+}
+#endif
+
+
 gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts) {
 
 	gs1_encoder *ctx			= NULL;
@@ -152,15 +163,12 @@ gs1_encoder* gs1_encoder_init_ex(void *mem, const gs1_encoder_init_opts_t *opts)
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
 	if (syntaxDictionary) {
 		sd = gs1_loadSyntaxDictionary(ctx, syntaxDictionary);
-		if (sd && !gs1_setAItable(ctx, sd)) {	// Rejected, and already released
+		if (sd && !gs1_setAItable(ctx, sd))	// Rejected, and already released
 			sd = NULL;
-			if (!fallbackOnError && (ctx->err == gs1_encoder_eFAILED_TO_MALLOC_FOR_KEY_QUALIFIERS ||
-						 ctx->err == gs1_encoder_eFAILED_TO_REALLOC_FOR_KEY_QUALIFIERS))
-				RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_NO_MEM, ctx->errMsg);
-		}
 		if (!sd) {
 			if (!fallbackOnError)
-				RETURN_FAIL(GS1_ENCODERS_INIT_FAILED_LOADING_SYNDICT, ctx->errMsg);
+				RETURN_FAIL(isAllocationFailure(ctx->err) ? GS1_ENCODERS_INIT_FAILED_NO_MEM : GS1_ENCODERS_INIT_FAILED_LOADING_SYNDICT,
+					    ctx->errMsg);
 #ifndef EXCLUDE_EMBEDDED_AI_TABLE
 			syndictLoadFailed = true;
 #endif
@@ -2616,7 +2624,7 @@ void test_api_allocFailures(void) {
 	}
 
 #ifndef EXCLUDE_SYNTAX_DICTIONARY_LOADER
-	// Without the fallback flag, failing to build the DL key-qualifier list fails init, saying why
+	// Without the fallback flag, a failed allocation while loading the Syntax Dictionary fails init, saying why
 	{
 		gs1_encoder_init_status_t status = GS1_ENCODERS_INIT_SUCCESS;
 		char msg[128];
@@ -2627,7 +2635,6 @@ void test_api_allocFailures(void) {
 			.msgBufSize		= sizeof(msg),
 			.syntaxDictionary	= "gs1-syntax-dictionary.txt",
 		};
-		bool sawNoMem = false;
 		int i;
 		FILE* const fp = fopen("gs1-syntax-dictionary.txt", "r");
 		if (fp == NULL)
@@ -2642,11 +2649,9 @@ void test_api_allocFailures(void) {
 				gs1_encoder_free(ctx2);
 				break;
 			}
-			sawNoMem |= (status == GS1_ENCODERS_INIT_FAILED_NO_MEM);
-			TEST_CHECK(*msg != '\0');
-			TEST_MSG("Allocation %d failed with status %d and no message", i, status);
+			TEST_CHECK(status == GS1_ENCODERS_INIT_FAILED_NO_MEM && *msg != '\0');
+			TEST_MSG("Allocation %d failed with status %d and message \"%s\"", i, status, msg);
 		}
-		TEST_CHECK(sawNoMem);
 	}
 skip_keyQualifierNoMem:
 #endif

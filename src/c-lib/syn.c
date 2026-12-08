@@ -540,12 +540,16 @@ struct aiEntry* gs1_loadSyntaxDictionaryFromFile(gs1_encoder* const ctx, FILE* c
 		{
 			const struct aiEntry* const before = pos;
 			if (parseSyntaxDictionaryEntry(ctx, buf, entries, specs, &pos) < 0) {
+				const gs1_encoder_err_t err = ctx->err;
 				char errbuf[sizeof(ctx->errMsg)];
 				size_t len;
 				memcpy(errbuf, ctx->errMsg, sizeof(errbuf));
 				len = strlen(errbuf);
 				if (len > sizeof(ctx->errMsg) - 50) len = sizeof(ctx->errMsg) - 50;
-				error_v(SYNTAX_DICTIONARY_LINE_ERROR, (int)linenum, (int)len, errbuf);
+				SET_ERR_V(SYNTAX_DICTIONARY_LINE_ERROR, (int)linenum, (int)len, errbuf);
+				if (err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_ATTRS || err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE)
+					ctx->err = err;		// Running out of memory is not a fault on the line
+				goto fail;
 			}
 			if (pos != before && (nspecs == 0 || before->spec != specs[nspecs - 1].comps))
 				runStart[nspecs++] = (int16_t)(before - entries);	// The entry starts a run with a new spec
@@ -1159,7 +1163,8 @@ void test_syn_allocFailures(void) {
 			if (sd)
 				break;
 			TEST_CHECK(ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_AI_TABLE ||
-				   (ctx->err == gs1_encoder_eSYNTAX_DICTIONARY_LINE_ERROR && strstr(ctx->errMsg, "Failed to allocate") != NULL));
+				   ((ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_ATTRS || ctx->err == gs1_encoder_eFAILED_TO_ALLOCATE_MEMORY_FOR_TITLE) &&
+				    strncmp(ctx->errMsg, "Syntax Dictionary line ", 23) == 0));
 			TEST_MSG("Got err: %d (%s)", ctx->err, ctx->errMsg);
 		}
 		TEST_CHECK(i > 15);				// Entries, specs, 12 strings, growth and the final resize

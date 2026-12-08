@@ -26,6 +26,7 @@ X.X.X
 * Core: Bracketed AI data and GS1 Digital Link URIs whose data string would be read back as different AI data are rejected. This affects only a Syntax Dictionary that defines AI (23), whose value length is derived from its first digit, and a value whose length differs from that.
 * Core: The deprecated gs1_encoder_copyHRI() and gs1_encoder_copyDLignoredQueryParams() no longer truncate a buffer size beyond the range of `int`, which left the output empty.
 * Core: A Syntax Dictionary that loads but is then rejected, e.g. because AIs sharing a prefix have different lengths, is now handled as a failure to load. Previously the embedded AI table was used instead without saying so, even when gs1_encoder_iFALLBACK_ON_SYNDICT_ERROR was not set, or gs1_encoder_iNO_EMBEDDED was.
+* Core: Without gs1_encoder_iFALLBACK_ON_SYNDICT_ERROR, running out of memory while loading a Syntax Dictionary is reported by gs1_encoder_init_ex() as GS1_ENCODERS_INIT_FAILED_NO_MEM rather than GS1_ENCODERS_INIT_FAILED_LOADING_SYNDICT.
 * Compile-time configuration macros may be passed to the Makefile using `EXTRA_CFLAGS`. Defining both `EXCLUDE_EMBEDDED_AI_TABLE` and `EXCLUDE_SYNTAX_DICTIONARY_LOADER`, which are mutually exclusive, is now rejected at compile time.
 * The .NET library and demo application assemblies now carry the release version, which `make setversion` keeps in step with the other manifests.
 * The console demo application now reports the release version rather than its build date, which it continues to show in its banner.
