@@ -832,19 +832,22 @@ static __ATTR_PURE size_t aiPredefinedLength(const struct aiEntry *const entry,
 
 
 /*
- *  Length of an AI that has no length in the AI table, as recorded when its
- *  data was parsed into the data string, or 0 if no AI was recorded there
+ *  The AI that a parser recorded as starting at the given position of the data
+ *  string that it wrote, or NULL if none. The search starts after the previous
+ *  match, since AIs are recorded in the order they are written.
  *
  */
-static __ATTR_PURE size_t parsedAIlength(const gs1_encoder* const ctx, const char* const ai) {
+static const struct aiValue* parsedAIvalue(const gs1_encoder* const ctx, const char* const ai, int* const next) {
 
 	int i;
 
-	for (i = 0; i < ctx->numAIs; i++)
+	for (i = *next; i < ctx->numAIs; i++)
 		if (ctx->aiData[i].ai == ai)
-			return ctx->aiData[i].ailen;
+			break;
+	if (i == ctx->numAIs) return NULL;
 
-	return 0;
+	*next = i + 1;
+	return &ctx->aiData[i];
 
 }
 
@@ -856,6 +859,7 @@ static __ATTR_PURE size_t parsedAIlength(const gs1_encoder* const ctx, const cha
 bool gs1_processAIdata(gs1_encoder* const ctx, const char* const dataStr, const bool extractAIs) {
 
 	const char *p;
+	int next = 0;
 
 	assert(ctx);
 	assert(dataStr);
@@ -883,6 +887,7 @@ bool gs1_processAIdata(gs1_encoder* const ctx, const char* const dataStr, const 
 
 		const char *r, *ai;
 		const struct aiEntry *entry;
+		const struct aiValue *parsed = NULL;
 		size_t ailen, vallen;
 
 		/* Find AI that matches a prefix of our data
@@ -901,10 +906,12 @@ bool gs1_processAIdata(gs1_encoder* const ctx, const char* const dataStr, const 
 
 		// Save start of AI for AI data then jump over
 		ai = p;
-		ailen = entry == &unknownAI ? parsedAIlength(ctx, ai) : entry->ailen;
-		if (unlikely(ailen == 0)) {	// Not an AI as parsed, e.g. when a value differs from its derived length
-			SET_ERR(AI_PARSE_FAILED);
-			return false;
+		ailen = entry->ailen;
+		if (!extractAIs) {		// Data written by a parser must be read back as it was parsed
+			parsed = parsedAIvalue(ctx, ai, &next);
+			assert(parsed && (entry == &unknownAI || parsed->ailen == ailen));	// Every earlier value was read back at its parsed length
+			if (unlikely(!parsed || (entry != &unknownAI && parsed->ailen != ailen))) goto inconsistent;	// Defensive
+			ailen = parsed->ailen;	// Unknown AIs of unknown length have none in the table
 		}
 		p += ailen;
 
@@ -922,6 +929,8 @@ bool gs1_processAIdata(gs1_encoder* const ctx, const char* const dataStr, const 
 		// Validate and return how much was consumed
 		if ((vallen = validate_ai_val(ctx, ai, ailen, entry, p, r)) == 0)
 			return false;
+		if (unlikely(parsed && parsed->vallen != vallen))	// E.g. a value that differs from its derived length
+			goto inconsistent;
 
 		// Add to the aiData
 		if (extractAIs &&
@@ -942,6 +951,11 @@ bool gs1_processAIdata(gs1_encoder* const ctx, const char* const dataStr, const 
 	}
 
 	return true;
+
+inconsistent:
+
+	SET_ERR(AI_PARSE_FAILED);
+	return false;
 
 }
 
@@ -2406,6 +2420,9 @@ void test_ai_predefinedLength(void) {
 		TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), "(23)1231(10)A") == 0);
 		TEST_CHECK(gs1_encoder_setDataStr(ctx, "^241234567890123456789010A"));	// sum(max)=20
 		TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), "(24)12345678901234567890(10)A") == 0);
+		TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(23)1(10)123"));		// Formula=4, so would be read back as (23)1101 (23)
+		TEST_CHECK(ctx->err == gs1_encoder_eAI_PARSE_FAILED);
+		TEST_CHECK( gs1_encoder_setAIdataStr(ctx, "(10)A(23)1"));		// Short of the formula, but at the end
 		gs1_encoder_setPermitUnknownAIs(ctx, true);
 		TEST_CHECK(!gs1_encoder_setAIdataStr(ctx, "(23)0004(10)ABC"));		// Formula=2, so "04" would be an unknown AI
 		TEST_CHECK(ctx->err == gs1_encoder_eAI_PARSE_FAILED);
