@@ -642,7 +642,7 @@ static void copyStringList(gs1_encoder* const ctx, void* const buf, const size_t
 	char *p;
 	char **strs;
 	int i, num;
-	int rem = (int)max;
+	size_t rem = max;
 
 	assert(ctx);
 	reset_error(ctx);
@@ -654,12 +654,12 @@ static void copyStringList(gs1_encoder* const ctx, void* const buf, const size_t
 
 	p = buf;
 	for (i = 0; i < num; i++) {
-		size_t len = strlen(strs[i]);
-		rem -= (int)len + 1;
-		if (rem < 0) {
+		const size_t len = strlen(strs[i]);
+		if (len >= rem) {	// No room for the string and its separator or NUL
 			*(char*)buf = '\0';
 			return;
 		}
+		rem -= len + 1;
 		if (i != 0)
 			*p++ = sep;
 		memcpy(p, strs[i], len);
@@ -2427,6 +2427,14 @@ DIAG_DISABLE_DEPRECATED_DECLARATIONS
 	// Check buffer too short returns empty string
 	gs1_encoder_copyHRI(ctx, (void*)buf, needed - 1);
 	TEST_CHECK(buf[0] == '\0');
+
+	// Exactly large enough
+	gs1_encoder_copyHRI(ctx, (void*)buf, needed);
+	TEST_CHECK(strlen(buf) == needed - 1);
+
+	// A size beyond the range of int is not truncated
+	gs1_encoder_copyHRI(ctx, (void*)buf, SIZE_MAX);
+	TEST_CHECK(strcmp(buf, "(01) 12312312312333|(10) ABC123|(99) COMPOSITE") == 0);
 
 	// max == 0 has no room even for a NUL, so nothing must be written
 	buf[0] = 'X';
