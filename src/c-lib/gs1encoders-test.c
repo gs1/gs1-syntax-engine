@@ -146,6 +146,7 @@ TEST_LIST = {
     { "ai_rangedAIs", test_ai_rangedAIs },
     { "ai_sortAIs", test_ai_sortAIs },
     { "ai_existsInAIdata", test_ai_existsInAIdata },
+    { "ai_unknownAIsOfUnknownLength", test_ai_unknownAIsOfUnknownLength },
     { "ai_test_ai_checkAIlengthByPrefix", test_ai_checkAIlengthByPrefix },
     { "ai_AItableVsPrefixLength", test_ai_AItableVsPrefixLength },
     { "ai_AItableVsIsFNC1required", test_ai_AItableVsIsFNC1required },

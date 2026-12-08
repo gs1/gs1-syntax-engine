@@ -625,7 +625,7 @@ static bool parseDLAIvaluePair(gs1_encoder* const ctx, const struct aiEntry* con
 
 	// Perform certain checks at parse time, before processing the
 	// components with the linters
-	if (!gs1_aiValLengthContentCheck(ctx, ai, entry, outval, (size_t)vallen))
+	if (!gs1_aiValLengthContentCheck(ctx, ai, ailen, entry, outval, (size_t)vallen))
 		goto fail;
 
 	// Update the AI data
