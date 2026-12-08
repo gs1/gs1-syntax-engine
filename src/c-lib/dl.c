@@ -162,9 +162,7 @@ static const struct aiEntry* aiEntryFromAlpha(const gs1_encoder* const ctx, cons
 	*ai = alpha_ai_map[index].ai;
 	entry = gs1_lookupAIentry(ctx, *ai, strlen(*ai));
 
-	assert(entry);
-
-	return entry;
+	return entry;		// NULL if a loaded Syntax Dictionary lacks the AI
 
 }
 
@@ -2548,6 +2546,8 @@ void test_dl_rangedAIs(void) {
 	TEST_CHECK(strcmp(gs1_encoder_getAIdataStr(ctx), "(01)12312312312333(17)201225") == 0);
 	TEST_CHECK(!gs1_encoder_setDataStr(ctx, "https://a/8018/123456789012345675?8019=123"));
 	TEST_CHECK(ctx->err == gs1_encoder_eAI_SHOULD_BE_IN_PATH_INFO);
+	TEST_CHECK(!gs1_encoder_setDataStr(ctx, "https://a/sscc/006141411234567890"));	// Alpha for an AI not in the dictionary
+	TEST_CHECK(ctx->err == gs1_encoder_eNO_GS1_DL_KEYS_FOUND_IN_PATH_INFO);
 
 	TEST_CHECK(gs1_encoder_setAIdataStr(ctx, "(8018)123456789012345675(8019)123"));
 	TEST_CHECK((uri = gs1_encoder_getDLuri(ctx, "https://a")) != NULL && strcmp(uri, "https://a/8018/123456789012345675/8019/123") == 0);
