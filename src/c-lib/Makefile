@@ -784,7 +784,10 @@ docs: docs-clib docs-cs docs-java docs-swift docs-js-wasm docs-demo
 
 .PHONY: copyright
 copyright:
-	git ls-files -z .. | xargs -0 -I{} sed -i --follow-symlinks -e "s/Copyright (c) \([[:digit:]]\{4\}\)\(-[[:digit:]]\{4\}\)\{0,1\} GS1 AISBL/Copyright (c) \1-$$(date +'%Y') GS1 AISBL/" {}
+	# Vendored Syntax Dictionary files take their years from upstream; symlinks to directories are skipped
+	git ls-files -z .. ':(top,exclude)src/c-lib/syntax' ':(top,exclude)*gs1-syntax-dictionary.txt' | \
+		xargs -0 sh -c 'for f do test -f "$$f" && printf "%s\0" "$$f"; done' sh | \
+		xargs -0 -I{} sed -i --follow-symlinks -e "s/Copyright (c) \([[:digit:]]\{4\}\)\(-[[:digit:]]\{4\}\)\{0,1\} GS1 AISBL/Copyright (c) \1-$$(date +'%Y') GS1 AISBL/" -e "s/Copyright (c) \([[:digit:]]\{4\}\)-\1 GS1 AISBL/Copyright (c) \1 GS1 AISBL/" {}
 
 .PHONY: setversion
 setversion:
