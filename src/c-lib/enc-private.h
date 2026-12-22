@@ -72,7 +72,7 @@
 #  define DIAG_PUSH _Pragma("GCC diagnostic push")
 #  define DIAG_POP _Pragma("GCC diagnostic pop")
 #  define DIAG_DISABLE_DEPRECATED_DECLARATIONS _Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"")
-#  if __GNUC__ >= 12
+#  if __GNUC__ >= 13
 #    define DIAG_DISABLE_ANALYZER_VA_ARG _Pragma("GCC diagnostic ignored \"-Wanalyzer-va-list-exhausted\"") \
 					 _Pragma("GCC diagnostic ignored \"-Wanalyzer-va-arg-type-mismatch\"")
 #  else
