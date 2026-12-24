@@ -60,6 +60,7 @@ void test_lint_gcppos2(void);
 void test_lint_hasnondigit(void);
 void test_lint_hh(void);
 void test_lint_hhmi(void);
+void test_lint_hhmi9999(void);
 void test_lint_hyphen(void);
 void test_lint_iban(void);
 void test_lint_importeridx(void);
@@ -109,6 +110,7 @@ TEST_LIST = {
 	{ "lint_hasnondigit", test_lint_hasnondigit },
 	{ "lint_hh", test_lint_hh },
 	{ "lint_hhmi", test_lint_hhmi },
+	{ "lint_hhmi9999", test_lint_hhmi9999 },
 	{ "lint_hyphen", test_lint_hyphen },
 	{ "lint_importeridx", test_lint_importeridx },
 	{ "lint_nonzero", test_lint_nonzero },

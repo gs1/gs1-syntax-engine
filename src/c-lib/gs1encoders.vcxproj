@@ -157,6 +157,7 @@
     <ClCompile Include="syntax\lint_hasnondigit.c" />
     <ClCompile Include="syntax\lint_hh.c" />
     <ClCompile Include="syntax\lint_hhmi.c" />
+    <ClCompile Include="syntax\lint_hhmi9999.c" />
     <ClCompile Include="syntax\lint_hyphen.c" />
     <ClCompile Include="syntax\lint_iban.c" />
     <ClCompile Include="syntax\lint_importeridx.c" />

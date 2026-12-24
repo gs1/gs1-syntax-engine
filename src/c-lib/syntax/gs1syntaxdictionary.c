@@ -57,6 +57,7 @@ const struct name_function_s name_function_map[] = {
 	ENT(hasnondigit),
 	ENT(hh),
 	ENT(hhmi),
+	ENT(hhmi9999),
 	DEP(hhmm),
 	ENT(hyphen),
 	ENT(iban),

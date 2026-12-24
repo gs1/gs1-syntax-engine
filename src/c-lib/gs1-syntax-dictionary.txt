@@ -187,7 +187,7 @@
 3560-3565  *?  N6                                req=01,02 ex=356n                                  # NET WEIGHT (tr oz)
 3570-3575  *?  N6                                req=01,02 ex=357n                                  # NET VOLUME (oz)
 3600-3605  *?  N6                                req=01,02 ex=360n                                  # NET VOLUME (qt (US))
-3610-3615  *?  N6                                req=01,02 ex=361n                                  # NET VOLUME (gal.)
+3610-3615  *?  N6                                req=01,02 ex=361n                                  # NET VOLUME (gal (US))
 3620-3625  *?  N6                                req=00,01 ex=362n                                  # VOLUME (qt (US)), log
 3630-3635  *?  N6                                req=00,01 ex=363n                                  # VOLUME (gal (US)), log
 3640-3645  *?  N6                                req=01,02 ex=364n                                  # NET VOLUME (in³)
@@ -245,15 +245,15 @@
 4319        ?  X..30                             req=00                                             # RTN TO PHONE
 4320        ?  X..35,pcenc                       req=00                                             # SRV DESCRIPTION
 4321        ?  N1,yesno                          req=00                                             # DANGEROUS GOODS
-4322        ?  N1,yesno                          req=00                                             # AUTH TO LEAVE
+4322        ?  N1,yesno                          req=00                                             # AUTH LEAVE
 4323        ?  N1,yesno                          req=00                                             # SIG REQUIRED
-4324        ?  N6,yymmd0 N4,hhmi                 req=00                                             # NOT BEF DEL DT
-4325        ?  N6,yymmd0 N4,hhmi                 req=00                                             # NOT AFT DEL DT
+4324        ?  N6,yymmd0 N4,hhmi9999             req=00                                             # NBEF DEL DT
+4325        ?  N6,yymmd0 N4,hhmi9999             req=00                                             # NAFT DEL DT
 4326        ?  N6,yymmdd                         req=00                                             # REL DATE
-4330        ?  N6 [X1],hyphen                    req=00 ex=4331                                     # MAX TEMP F.
-4331        ?  N6 [X1],hyphen                    req=00 ex=4330                                     # MAX TEMP C.
-4332        ?  N6 [X1],hyphen                    req=00 ex=4333                                     # MIN TEMP F.
-4333        ?  N6 [X1],hyphen                    req=00 ex=4332                                     # MIN TEMP C.
+4330        ?  N6 [X1],hyphen                    req=00 ex=4331                                     # MAX TEMP F
+4331        ?  N6 [X1],hyphen                    req=00 ex=4330                                     # MAX TEMP C
+4332        ?  N6 [X1],hyphen                    req=00 ex=4333                                     # MIN TEMP F
+4333        ?  N6 [X1],hyphen                    req=00 ex=4332                                     # MIN TEMP C
 7001        ?  N13                               req=01,02,8006,8026                                # NSN
 7002        ?  X..30                             req=01,02                                          # MEAT CUT
 7003        ?  N6,yymmdd N4,hhmi                 req=01,02,03                                       # EXPIRY TIME
@@ -289,16 +289,16 @@
 715         ?  X..20                             req=01                                             # NHRN NDC
 716         ?  X..20                             req=01                                             # NHRN AIC
 717         ?  X..20                             req=01                                             # NHRN SRN
-7230        ?  X2 X..28                          req=01,8004                                        # CERT # 1
-7231        ?  X2 X..28                          req=01,8004                                        # CERT # 2
-7232        ?  X2 X..28                          req=01,8004                                        # CERT # 3
-7233        ?  X2 X..28                          req=01,8004                                        # CERT # 4
-7234        ?  X2 X..28                          req=01,8004                                        # CERT # 5
-7235        ?  X2 X..28                          req=01,8004                                        # CERT # 6
-7236        ?  X2 X..28                          req=01,8004                                        # CERT # 7
-7237        ?  X2 X..28                          req=01,8004                                        # CERT # 8
-7238        ?  X2 X..28                          req=01,8004                                        # CERT # 9
-7239        ?  X2 X..28                          req=01,8004                                        # CERT # 10
+7230        ?  X2 X..28                          req=01,8004                                        # CERT # 0
+7231        ?  X2 X..28                          req=01,8004                                        # CERT # 1
+7232        ?  X2 X..28                          req=01,8004                                        # CERT # 2
+7233        ?  X2 X..28                          req=01,8004                                        # CERT # 3
+7234        ?  X2 X..28                          req=01,8004                                        # CERT # 4
+7235        ?  X2 X..28                          req=01,8004                                        # CERT # 5
+7236        ?  X2 X..28                          req=01,8004                                        # CERT # 6
+7237        ?  X2 X..28                          req=01,8004                                        # CERT # 7
+7238        ?  X2 X..28                          req=01,8004                                        # CERT # 8
+7239        ?  X2 X..28                          req=01,8004                                        # CERT # 9
 7240        ?  X..20                             req=01,8006 ex=03                                  # PROTOCOL
 7241        ?  N2,mediatype                      req=8017,8018                                      # AIDC MEDIA TYPE
 7242        ?  X..25                             req=8017,8018                                      # VCN
