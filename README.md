@@ -30,6 +30,16 @@ high-level programming languages.
 It is intended to be integrated into a wide variety of
 [deployment scenarios](https://github.com/gs1/gs1-syntax-engine/wiki/Deployment-Scenarios).
 
+## Third-party implementations
+
+The following independent projects build on the GS1 Barcode Syntax Dictionary.
+They are not maintained, reviewed or endorsed by GS1; refer to each project for
+its scope, status and support.
+
+| Language | Project                                       | Description                                                                                                                                                                                                         |
+|----------|-----------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Go       | [gs1-go](https://github.com/galenzo17/gs1-go) | Parses and validates AI element strings, with a Go translation of the Syntax Dictionary linters tested against the unit tests of this project and of the Syntax Dictionary. Does not process GS1 Digital Link URIs. |
+
 ## Example Applications
 
 There is a large corpus of example code.
