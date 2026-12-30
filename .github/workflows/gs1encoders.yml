@@ -785,6 +785,19 @@ jobs:
           LD_LIBRARY_PATH=../../c-lib/build \
             python3 -m unittest test_gs1encoders -v
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Go tests
+        working-directory: src/contrib/go
+        run: |
+          gofmt -d . | tee /dev/stderr | (! grep -q .)
+          go vet ./...
+          LD_LIBRARY_PATH=../../c-lib/build go test -count=1 -race ./...
+          LD_LIBRARY_PATH=../../c-lib/build go test -count=1 -asan ./...
+
   ci-scan-build:
 
     runs-on: ubuntu-latest

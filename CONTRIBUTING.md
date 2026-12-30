@@ -203,7 +203,7 @@ Use prefixes to avoid collisions with user code:
 | `src/js-wasm/`       | JavaScript wrapper with demo web and Node.js applications         |
 | `src/android/`       | Android Studio project for mobile integration demo                |
 | `src/ios/`           | Xcode project for iOS integration demo                            |
-| `src/contrib/`       | Community-contributed bindings (Rust, Python) - proof of concept  |
+| `src/contrib/`       | Contributed bindings (Rust, Python, Go) - proof of concept        |
 
 ### Key C Library Files
 
