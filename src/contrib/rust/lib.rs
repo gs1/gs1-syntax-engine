@@ -88,9 +88,29 @@ struct gs1_encoder {
     _private: [u8; 0],
 }
 
+#[repr(C)]
+struct gs1_encoder_init_opts {
+    struct_size: usize,
+    flags: c_int,
+    status: *mut c_int,
+    msg_buf: *mut c_char,
+    msg_buf_size: usize,
+    syntax_dictionary: *const c_char,
+}
+
+const INIT_NO_EMBEDDED: c_int = 1 << 1;
+const INIT_FALLBACK_ON_SYNDICT_ERROR: c_int = 1 << 2;
+
+const INIT_FALLBACK_TO_EMBEDDED_TABLE: c_int = 1;
+
+const MSG_BUF_SIZE: usize = 256;
+
 extern "C" {
     fn gs1_encoder_getVersion() -> *const c_char;
-    fn gs1_encoder_init(mem: *mut gs1_encoder) -> *mut gs1_encoder;
+    fn gs1_encoder_init_ex(
+        mem: *mut gs1_encoder,
+        opts: *const gs1_encoder_init_opts,
+    ) -> *mut gs1_encoder;
     fn gs1_encoder_free(ctx: *mut gs1_encoder);
     fn gs1_encoder_getErrMsg(ctx: *mut gs1_encoder) -> *const c_char;
     fn gs1_encoder_getErrMarkup(ctx: *mut gs1_encoder) -> *const c_char;
@@ -124,8 +144,47 @@ extern "C" {
     fn gs1_encoder_getHRI(ctx: *mut gs1_encoder, hri: *mut *mut *mut c_char) -> c_int;
 }
 
+/// Initialisation options for [`GS1Encoder::with_options`].
+///
+/// Populated via the chained setters. New setters may be added in future
+/// versions without breaking existing code.
+#[derive(Debug, Clone, Default)]
+pub struct InitOptions {
+    syntax_dictionary: Option<String>,
+    fallback_on_syndict_error: bool,
+    no_embedded: bool,
+}
+
+impl InitOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Path to a GS1 Syntax Dictionary file. If not set, the embedded AI
+    /// table is used.
+    pub fn syntax_dictionary(mut self, path: &str) -> Self {
+        self.syntax_dictionary = Some(path.to_owned());
+        self
+    }
+
+    /// Fall back to the embedded AI table if the Syntax Dictionary cannot
+    /// be loaded.
+    pub fn fallback_on_syndict_error(mut self, enabled: bool) -> Self {
+        self.fallback_on_syndict_error = enabled;
+        self
+    }
+
+    /// Refuse to use the embedded AI table. Initialisation fails if no other
+    /// AI table can be loaded.
+    pub fn no_embedded(mut self, enabled: bool) -> Self {
+        self.no_embedded = enabled;
+        self
+    }
+}
+
 pub struct GS1Encoder {
     ctx: *mut gs1_encoder,
+    init_fallback_warning: Option<String>,
 }
 
 impl GS1Encoder {
@@ -135,16 +194,68 @@ impl GS1Encoder {
     }
 
     pub fn new() -> Result<Self, GS1EncoderError> {
-        let mut gs1encoder = GS1Encoder {
-            ctx: ptr::null_mut(),
-        };
-        gs1encoder.ctx = unsafe { gs1_encoder_init(ptr::null_mut()) };
-        if gs1encoder.ctx.is_null() {
-            return Err(GS1EncoderError::GS1GeneralError(
-                "Failed to initialise the native library".to_string(),
-            ));
+        Self::with_options(&InitOptions::default())
+    }
+
+    pub fn with_options(options: &InitOptions) -> Result<Self, GS1EncoderError> {
+        let syntax_dictionary = options
+            .syntax_dictionary
+            .as_deref()
+            .map(CString::new)
+            .transpose()
+            .map_err(|_| {
+                GS1EncoderError::GS1GeneralError(
+                    "Syntax Dictionary path must not contain a NUL character".to_string(),
+                )
+            })?;
+
+        let mut flags: c_int = 0;
+        if options.fallback_on_syndict_error {
+            flags |= INIT_FALLBACK_ON_SYNDICT_ERROR;
         }
-        Ok(gs1encoder)
+        if options.no_embedded {
+            flags |= INIT_NO_EMBEDDED;
+        }
+
+        let mut msg_buf: [c_char; MSG_BUF_SIZE] = [0; MSG_BUF_SIZE];
+        let mut status: c_int = 0;
+        let opts = gs1_encoder_init_opts {
+            struct_size: std::mem::size_of::<gs1_encoder_init_opts>(),
+            flags,
+            status: &mut status,
+            msg_buf: msg_buf.as_mut_ptr(),
+            msg_buf_size: MSG_BUF_SIZE,
+            syntax_dictionary: syntax_dictionary
+                .as_ref()
+                .map_or(ptr::null(), |path| path.as_ptr()),
+        };
+
+        let ctx = unsafe { gs1_encoder_init_ex(ptr::null_mut(), &opts) };
+        let msg = unsafe { CStr::from_ptr(msg_buf.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
+        if ctx.is_null() {
+            return Err(GS1EncoderError::GS1GeneralError(if msg.is_empty() {
+                "Failed to initialise the native library".to_string()
+            } else {
+                msg
+            }));
+        }
+
+        let init_fallback_warning =
+            (status == INIT_FALLBACK_TO_EMBEDDED_TABLE && !msg.is_empty()).then_some(msg);
+        Ok(GS1Encoder {
+            ctx,
+            init_fallback_warning,
+        })
+    }
+
+    /// The warning message produced when initialisation fell back to the
+    /// embedded AI table because the supplied Syntax Dictionary could not be
+    /// loaded (only when `fallback_on_syndict_error` was set). `None` on
+    /// plain success.
+    pub fn get_init_fallback_warning(&self) -> Option<String> {
+        self.init_fallback_warning.clone()
     }
 
     fn release(&mut self) {
@@ -396,6 +507,8 @@ impl std::error::Error for GS1EncoderError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SYNTAX_DICTIONARY: &str = "gs1-syntax-dictionary.txt";
 
     #[test]
     fn test_set_dl_uri() {
@@ -673,6 +786,66 @@ mod tests {
             "Error markup should contain '|' delimiters: {}",
             gs1encoder.get_err_markup()
         );
+    }
+
+    #[test]
+    fn test_syntax_dictionary_path() {
+        let mut gs1encoder =
+            GS1Encoder::with_options(&InitOptions::new().syntax_dictionary(SYNTAX_DICTIONARY))
+                .unwrap();
+        assert!(gs1encoder.get_init_fallback_warning().is_none());
+        gs1encoder.set_ai_data_str("(01)12312312312333").unwrap();
+        assert_eq!(gs1encoder.get_ai_data_str().unwrap(), "(01)12312312312333");
+    }
+
+    #[test]
+    fn test_bad_syntax_dictionary_path() {
+        match GS1Encoder::with_options(
+            &InitOptions::new().syntax_dictionary("nonexistent-file.txt"),
+        ) {
+            Err(GS1EncoderError::GS1GeneralError(msg)) => assert!(
+                msg.contains("nonexistent-file.txt"),
+                "Error message should contain the filename: {}",
+                msg
+            ),
+            _ => panic!("Expected GS1GeneralError"),
+        }
+    }
+
+    #[test]
+    fn test_fallback_on_syndict_error() {
+        let mut gs1encoder = GS1Encoder::with_options(
+            &InitOptions::new()
+                .syntax_dictionary("nonexistent-file.txt")
+                .fallback_on_syndict_error(true),
+        )
+        .unwrap();
+        gs1encoder.set_ai_data_str("(01)12312312312333").unwrap();
+        assert_eq!(gs1encoder.get_ai_data_str().unwrap(), "(01)12312312312333");
+        let warning = gs1encoder.get_init_fallback_warning().unwrap();
+        assert!(warning.contains("nonexistent-file.txt"));
+    }
+
+    #[test]
+    fn test_init_fallback_warning_none_on_plain_success() {
+        let gs1encoder = GS1Encoder::new().unwrap();
+        assert!(gs1encoder.get_init_fallback_warning().is_none());
+    }
+
+    #[test]
+    fn test_no_embedded() {
+        assert!(matches!(
+            GS1Encoder::with_options(&InitOptions::new().no_embedded(true)),
+            Err(GS1EncoderError::GS1GeneralError(_))
+        ));
+    }
+
+    #[test]
+    fn test_syntax_dictionary_path_interior_nul_is_error() {
+        assert!(matches!(
+            GS1Encoder::with_options(&InitOptions::new().syntax_dictionary("bad\0path")),
+            Err(GS1EncoderError::GS1GeneralError(_))
+        ));
     }
 
     #[test]
