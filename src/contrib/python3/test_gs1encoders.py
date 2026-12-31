@@ -213,6 +213,38 @@ class GS1EncoderTest(unittest.TestCase):
         self.assertNotEqual(gs1encoder.err_markup, "")
         self.assertIn("|", gs1encoder.err_markup)
 
+    def test_syntax_dictionary_path(self):
+        gs1encoder = GS1Encoder(syntax_dictionary="gs1-syntax-dictionary.txt")
+
+        self.assertIsNone(gs1encoder.init_fallback_warning)
+        gs1encoder.ai_data_str = "(01)12312312312333"
+        self.assertEqual(gs1encoder.ai_data_str, "(01)12312312312333")
+
+    def test_bad_syntax_dictionary_path(self):
+        with self.assertRaises(GS1EncoderGeneralException) as ctx:
+            GS1Encoder(syntax_dictionary="nonexistent-file.txt")
+        self.assertIn("nonexistent-file.txt", str(ctx.exception))
+
+    def test_fallback_on_syndict_error(self):
+        gs1encoder = GS1Encoder(
+            syntax_dictionary="nonexistent-file.txt",
+            fallback_on_syndict_error=True,
+        )
+
+        gs1encoder.ai_data_str = "(01)12312312312333"
+        self.assertEqual(gs1encoder.ai_data_str, "(01)12312312312333")
+        self.assertIsNotNone(gs1encoder.init_fallback_warning)
+        self.assertIn("nonexistent-file.txt", gs1encoder.init_fallback_warning)
+
+    def test_init_fallback_warning_none_on_plain_success(self):
+        gs1encoder = GS1Encoder()
+
+        self.assertIsNone(gs1encoder.init_fallback_warning)
+
+    def test_no_embedded(self):
+        with self.assertRaises(GS1EncoderGeneralException):
+            GS1Encoder(no_embedded=True)
+
     def test_del(self):
         gs1encoder = GS1Encoder()
         self.assertTrue(gs1encoder.version)
@@ -223,10 +255,10 @@ class GS1EncoderTest(unittest.TestCase):
             self.assertTrue(gs1encoder.version)
 
     def test_init_failure_raises(self):
-        # A NULL return from gs1_encoder_init is a falsy pointer, not None
+        # A NULL return from gs1_encoder_init_ex is a falsy pointer, not None
         api = GS1Encoder._GS1Encoder__api
         null_ctx = ctypes.POINTER(ctypes.c_void_p)()
-        with unittest.mock.patch.object(api, "gs1_encoder_init", return_value=null_ctx):
+        with unittest.mock.patch.object(api, "gs1_encoder_init_ex", return_value=null_ctx):
             with self.assertRaises(GS1EncoderGeneralException):
                 GS1Encoder()
 

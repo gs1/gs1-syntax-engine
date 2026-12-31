@@ -69,6 +69,25 @@ class Validation(enum.IntEnum):
     UNKNOWN_AI_NOT_DL_ATTR = 4
 
 
+class _InitOpts(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_size_t),
+        ("flags", ctypes.c_int),
+        ("status", ctypes.POINTER(ctypes.c_int)),
+        ("msgBuf", ctypes.POINTER(ctypes.c_char)),
+        ("msgBufSize", ctypes.c_size_t),
+        ("syntaxDictionary", ctypes.c_char_p),
+    ]
+
+
+_INIT_NO_EMBEDDED = 1 << 1
+_INIT_FALLBACK_ON_SYNDICT_ERROR = 1 << 2
+
+_INIT_FALLBACK_TO_EMBEDDED_TABLE = 1
+
+_MSG_BUF_SIZE = 256
+
+
 class GS1Encoder:
     """Wrapper around the GS1 Barcode Syntax Engine native C library.
 
@@ -84,8 +103,11 @@ class GS1Encoder:
     __api.gs1_encoder_getVersion.argtypes = []
     __api.gs1_encoder_getVersion.restype = ctypes.c_char_p
 
-    __api.gs1_encoder_init.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
-    __api.gs1_encoder_init.restype = ctypes.POINTER(ctypes.c_void_p)
+    __api.gs1_encoder_init_ex.argtypes = [
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(_InitOpts),
+    ]
+    __api.gs1_encoder_init_ex.restype = ctypes.POINTER(ctypes.c_void_p)
 
     __api.gs1_encoder_free.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
     __api.gs1_encoder_free.restype = None
@@ -219,13 +241,54 @@ class GS1Encoder:
     ]
     __api.gs1_encoder_getHRI.restype = ctypes.c_int
 
-    def __init__(self) -> None:
-        """Create a new GS1 encoder instance."""
+    def __init__(
+        self,
+        *,
+        syntax_dictionary: str | None = None,
+        fallback_on_syndict_error: bool = False,
+        no_embedded: bool = False,
+    ) -> None:
+        """Create a new GS1 encoder instance.
+
+        New keyword arguments may be added in future versions without
+        breaking existing code.
+
+        Args:
+            syntax_dictionary: Path to a GS1 Syntax Dictionary file. If
+                None, the embedded AI table is used.
+            fallback_on_syndict_error: Fall back to the embedded AI table
+                if the Syntax Dictionary cannot be loaded.
+            no_embedded: Refuse to use the embedded AI table.
+                Initialisation fails if no other AI table can be loaded.
+
+        Raises:
+            GS1EncoderGeneralException: If the library fails to
+                initialise.
+        """
+        self.__init_fallback_warning: str | None = None
+
+        msg_buf = ctypes.create_string_buffer(_MSG_BUF_SIZE)
+        status = ctypes.c_int(0)
+        opts = _InitOpts()
+        opts.struct_size = ctypes.sizeof(_InitOpts)
+        opts.msgBuf = msg_buf
+        opts.msgBufSize = _MSG_BUF_SIZE
+        opts.status = ctypes.pointer(status)
+        if fallback_on_syndict_error:
+            opts.flags |= _INIT_FALLBACK_ON_SYNDICT_ERROR
+        if no_embedded:
+            opts.flags |= _INIT_NO_EMBEDDED
+        if syntax_dictionary is not None:
+            opts.syntaxDictionary = syntax_dictionary.encode("utf-8")
+
         # A NULL return is a falsy pointer instance, never None
-        self.__ctx = self.__api.gs1_encoder_init(None)
+        self.__ctx = self.__api.gs1_encoder_init_ex(None, ctypes.byref(opts))
+        msg: str = msg_buf.value.decode("utf-8", errors="replace")
         if not self.__ctx:
             self.__ctx = None
-            raise GS1EncoderGeneralException("Failed to initialise the native library")
+            raise GS1EncoderGeneralException(msg or "Failed to initialise the native library")
+        if status.value == _INIT_FALLBACK_TO_EMBEDDED_TABLE and msg:
+            self.__init_fallback_warning = msg
 
     def __del__(self) -> None:
         """Release the native library context on garbage collection."""
@@ -251,6 +314,15 @@ class GS1Encoder:
         if not self.__ctx:
             raise GS1EncoderGeneralException("GS1Encoder instance has been freed")
         return self.__ctx
+
+    @property
+    def init_fallback_warning(self) -> str | None:
+        """The warning from falling back to the embedded AI table.
+
+        Set when the supplied Syntax Dictionary could not be loaded and
+        ``fallback_on_syndict_error`` was given. None on plain success.
+        """
+        return self.__init_fallback_warning
 
     @property
     def version(self) -> str:
